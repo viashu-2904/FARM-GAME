@@ -50,6 +50,7 @@ test("campaign progress persists and invalid storage is reported", () => {
   const progress = recordCampaignWin(createInitialCampaignProgress(), 0, 24);
   saveCampaignProgress(progress, storage);
   assert.equal(storage.getItem(CAMPAIGN_PROGRESS_KEY) !== null, true);
+  assert.match(CAMPAIGN_PROGRESS_KEY, /-v\d+$/);
   assert.deepEqual(loadCampaignProgress(storage), { progress, error: null });
 
   storage.setItem(CAMPAIGN_PROGRESS_KEY, "{not-json");
@@ -63,6 +64,24 @@ test("campaign progress persists and invalid storage is reported", () => {
       bestScores: { "first-furrow": 24 },
     }, storage),
     /not backed by completed objective/,
+  );
+});
+
+test("unavailable storage falls back to fresh progress and reports save failures", () => {
+  const unavailableStorage = {
+    getItem() {
+      throw new Error("storage access denied");
+    },
+    setItem() {
+      throw new Error("storage quota exceeded");
+    },
+  };
+  const loaded = loadCampaignProgress(unavailableStorage);
+  assert.deepEqual(loaded.progress, createInitialCampaignProgress());
+  assert.match(loaded.error, /storage access denied/);
+  assert.throws(
+    () => saveCampaignProgress(createInitialCampaignProgress(), unavailableStorage),
+    /storage quota exceeded/,
   );
 });
 

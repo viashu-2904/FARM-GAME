@@ -214,6 +214,7 @@ export function updateHud(
     GAME_PHASE.LEVEL_LOST,
     GAME_PHASE.CAMPAIGN_COMPLETE,
   ].includes(state.phase);
+  elements.resetProgress.hidden = state.phase !== GAME_PHASE.MENU;
   elements.debug.textContent = `Debug: ${debugOverlay ? "On" : "Off"}`;
   elements.debug.setAttribute("aria-pressed", String(debugOverlay));
   elements.sound.disabled = !soundAvailable;

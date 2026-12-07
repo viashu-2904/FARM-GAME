@@ -197,6 +197,7 @@
             <button id="sound-control" type="button" aria-pressed="false">Sound off</button>
             <button id="help-control" type="button" aria-haspopup="dialog">Help</button>
             <button id="debug-control" type="button" aria-pressed="false">Debug off</button>
+            <button id="reset-progress-control" type="button" hidden>Reset progress</button>
           </div>
         </section>
       </footer>
@@ -229,7 +230,7 @@
             </section>
             <section>
               <h3>Campaign progress</h3>
-              <p>Winning unlocks the next level. Use the Campaign level picker between seasons to replay unlocked levels; it shows locked levels and your best final score for each level. A season ends if the timer expires, or if you run out of seeds and have no viable crops left.</p>
+              <p>Winning unlocks the next level. Use the Campaign level picker between seasons to replay unlocked levels; it shows locked levels and your best final score for each level. Reset progress on the main menu erases unlocks and best scores after confirmation. A season ends if the timer expires, or if you run out of seeds and have no viable crops left.</p>
             </section>
             <section>
               <h3>Scoring and results</h3>
@@ -268,6 +269,22 @@
           <div class="restart-actions">
             <button id="restart-cancel" type="button">Keep playing</button>
             <button id="restart-confirm" type="button">Restart level</button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="reset-progress-dialog" class="help-dialog restart-dialog" aria-labelledby="reset-progress-title">
+        <div class="help-content">
+          <header class="help-header">
+            <div>
+              <p class="eyebrow">RESET CAMPAIGN</p>
+              <h2 id="reset-progress-title">Erase campaign progress?</h2>
+            </div>
+          </header>
+          <p class="restart-message">All unlocked levels and saved best scores will be cleared. This cannot be undone.</p>
+          <div class="restart-actions">
+            <button id="reset-progress-cancel" type="button">Keep progress</button>
+            <button id="reset-progress-confirm" type="button">Reset progress</button>
           </div>
         </div>
       </dialog>

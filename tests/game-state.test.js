@@ -30,8 +30,17 @@ test("restart clears run state and creates a fresh playing level", () => {
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-2-2" });
   state = advanceSimulation(state, 500);
+  state = {
+    ...state,
+    geometry: { elapsedMs: 12000, phaseIndex: 1, shiftCount: 3 },
+    hazards: { elapsedMs: 9000, count: 2 },
+    score: 18,
+    harvestedCrops: { turnip: 1 },
+    feedback: { message: "old action", remainingMs: 500 },
+  };
 
   const restarted = transitionGameState(state, { type: "RESTART" });
+  const initial = createInitialGameState();
   assert.equal(restarted.phase, GAME_PHASE.PLAYING);
   assert.equal(restarted.levelIndex, state.levelIndex);
   assert.equal(restarted.score, 0);
@@ -40,8 +49,11 @@ test("restart clears run state and creates a fresh playing level", () => {
   assert.equal(restarted.water.available, restarted.level.startingWater);
   assert.equal(restarted.seeds.available, restarted.level.startingSeeds);
   assert.deepEqual(restarted.harvestedCrops, {});
-  assert.equal(restarted.hazards.count, 0);
-  assert.deepEqual(restarted.tiles, createInitialGameState().tiles);
+  assert.deepEqual(restarted.geometry, initial.geometry);
+  assert.deepEqual(restarted.hazards, initial.hazards);
+  assert.equal(restarted.feedback, null);
+  assert.equal(restarted.outcome, null);
+  assert.deepEqual(restarted.tiles, initial.tiles);
   assert.ok(restarted.tiles.every((tile) => tile.crop === null));
 });
 
@@ -156,4 +168,27 @@ test("returning from results enters the main menu without losing campaign progre
   assert.equal(menu.score, 0);
   assert.equal(menu.campaignProgress.unlockedLevelIndex, 1);
   assert.deepEqual(menu.campaignProgress.completedLevels, ["first-furrow"]);
+});
+
+test("resetting progress is menu-only and restores the locked first-level baseline", () => {
+  let state = transitionGameState(createInitialGameState(), { type: "START" });
+  assert.strictEqual(
+    transitionGameState(state, { type: "RESET_PROGRESS" }),
+    state,
+  );
+  state = {
+    ...state,
+    score: state.level.objective.targetScore,
+  };
+  state = transitionGameState(state, { type: "WIN" });
+  const menu = transitionGameState(state, { type: "MAIN_MENU" });
+  const reset = transitionGameState(menu, { type: "RESET_PROGRESS" });
+
+  assert.equal(reset.phase, GAME_PHASE.MENU);
+  assert.equal(reset.levelIndex, 0);
+  assert.equal(reset.campaignProgress.unlockedLevelIndex, 0);
+  assert.deepEqual(reset.campaignProgress.bestScores, {});
+  assert.deepEqual(reset.campaignProgress.completedLevels, []);
+  assert.equal(reset.water.available, reset.level.startingWater);
+  assert.ok(reset.tiles.every((tile) => tile.crop === null));
 });

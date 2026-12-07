@@ -60,7 +60,13 @@ level-specific routing constraints. A successful objective unlocks the
 following level;
 level selection is disabled during an active or paused season, while unlocked
 levels remain replayable from the picker. Best scores and the highest unlocked
-level are retained in versioned local storage.
+level are retained in versioned local storage. The main-menu Reset progress
+action requires confirmation and saves the locked-first-level baseline, clearing
+completion records and best scores. Storage access, parsing, and save failures
+are reported in the HUD; the current session continues with in-memory progress.
+Restart and retry rebuild the selected level from its initial configuration,
+including crops, resources, score, timer, geometry schedule, and input
+selections.
 
 First Furrow is a no-countdown, low-pressure tutorial room. It starts with 40
 water and a source but no irrigation channel, has no periodic water loss, and
@@ -250,6 +256,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - [x] Implement Level 3's required Turnip/Bean/Melon harvest and two viable ridge-crossing water routes.
 - [x] Implement Level 4's mixed harvest, shifting gates, constrained water route, short countdown, and tested winning strategy.
 - [x] Add a deterministic final-score breakdown, resource-exhaustion losses, persisted win records, and accessible results actions.
+- [x] Complete campaign reset flow with confirmation, clean run/input resets, and local-storage failure fallback.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm the original Level 1 brief and compare the Level 2 request with its source brief when available.

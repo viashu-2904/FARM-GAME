@@ -79,6 +79,10 @@ const elements = {
   restartDialog: document.querySelector("#restart-dialog"),
   restartCancel: document.querySelector("#restart-cancel"),
   restartConfirm: document.querySelector("#restart-confirm"),
+  resetProgress: document.querySelector("#reset-progress-control"),
+  resetProgressDialog: document.querySelector("#reset-progress-dialog"),
+  resetProgressCancel: document.querySelector("#reset-progress-cancel"),
+  resetProgressConfirm: document.querySelector("#reset-progress-confirm"),
   resultsPanel: document.querySelector("#results-panel"),
   resultsTitle: document.querySelector("#results-title"),
   resultsMessage: document.querySelector("#results-message"),
@@ -195,6 +199,11 @@ function refreshHud() {
   const signature = [
     state.phase,
     state.levelIndex,
+    state.campaignProgress.unlockedLevelIndex,
+    Object.entries(state.campaignProgress.bestScores)
+      .sort(([firstLevel], [secondLevel]) => firstLevel.localeCompare(secondLevel))
+      .map(([levelId, score]) => `${levelId}:${score}`)
+      .join(","),
     state.score,
     Math.ceil(state.timer.remainingMs / 1000),
     state.water.available.toFixed(1),
@@ -241,7 +250,7 @@ function refreshHud() {
   renderTutorial();
 }
 
-function setGameState(nextState) {
+function setGameState(nextState, { resetInput = false } = {}) {
   if (nextState === state) {
     return;
   }
@@ -273,13 +282,8 @@ function setGameState(nextState) {
     }
   }
   state = nextState;
-  if (levelChanged) {
-    tutorialState = createLevelOneTutorial();
-    selectedTool = "plant";
-    irrigationPattern = "single";
-    previewTileId = null;
-    keyboardCursor = { row: 2, column: 1 };
-    keyboardCursorActive = false;
+  if (levelChanged || resetInput) {
+    resetRunInput();
   }
   if (levelChanged && !isCropAvailable(selectedCropId, state.level.id)) {
     selectedCropId = DEFAULT_CROP_ID;
@@ -305,6 +309,21 @@ function setGameState(nextState) {
   if (focusResults) {
     elements.resultsTitle.focus({ preventScroll: true });
   }
+}
+
+function resetRunInput() {
+  tutorialState = createLevelOneTutorial();
+  selectedTool = "plant";
+  irrigationPattern = "single";
+  selectedCropId = isCropAvailable(DEFAULT_CROP_ID, state.level.id)
+    ? DEFAULT_CROP_ID
+    : null;
+  previewTileId = null;
+  keyboardCursor = {
+    row: Math.min(2, state.level.rows - 1),
+    column: Math.min(1, state.level.columns - 1),
+  };
+  keyboardCursorActive = false;
 }
 
 function startLevelOneTutorial({ reset = false } = {}) {
@@ -417,7 +436,9 @@ function handlePrimaryControl(event) {
   const type = eventByPhase[state.phase];
   if (type) {
     const nextState = transitionGameState(state, { type });
-    setGameState(nextState);
+    setGameState(nextState, {
+      resetInput: ["RETRY", "RESTART"].includes(type),
+    });
     if (
       nextState.phase === GAME_PHASE.PLAYING
       && nextState.level.id === LEVEL_ONE_ID
@@ -451,13 +472,19 @@ function openRestartDialog() {
   }
 }
 
+function openResetProgressDialog() {
+  if (state.phase === GAME_PHASE.MENU && !elements.resetProgressDialog.open) {
+    elements.resetProgressDialog.showModal();
+  }
+}
+
 function confirmRestart() {
   if (!elements.restartDialog.open) {
     return;
   }
   elements.restartDialog.close();
   const nextState = transitionGameState(state, { type: "RESTART" });
-  setGameState(nextState);
+  setGameState(nextState, { resetInput: true });
   if (nextState.phase === GAME_PHASE.PLAYING && nextState.level.id === LEVEL_ONE_ID) {
     startLevelOneTutorial({ reset: true });
   }
@@ -466,10 +493,24 @@ function confirmRestart() {
   }
 }
 
+function confirmResetProgress() {
+  if (!elements.resetProgressDialog.open) {
+    return;
+  }
+  elements.resetProgressDialog.close();
+  const previousState = state;
+  const nextState = transitionGameState(state, { type: "RESET_PROGRESS" });
+  systemMessage = "";
+  setGameState(nextState, { resetInput: true });
+  if (nextState !== previousState) {
+    elements.primary.focus({ preventScroll: true });
+  }
+}
+
 function retryResult() {
   const type = state.phase === GAME_PHASE.LEVEL_LOST ? "RETRY" : "RESTART";
   const nextState = transitionGameState(state, { type });
-  setGameState(nextState);
+  setGameState(nextState, { resetInput: true });
   if (nextState.phase === GAME_PHASE.PLAYING && nextState.level.id === LEVEL_ONE_ID) {
     startLevelOneTutorial({ reset: true });
   }
@@ -480,7 +521,9 @@ function retryResult() {
 
 function advanceFromResults() {
   const nextState = transitionGameState(state, { type: "ADVANCE" });
-  setGameState(nextState);
+  setGameState(nextState, {
+    resetInput: nextState.phase === GAME_PHASE.PLAYING,
+  });
   if (nextState.phase === GAME_PHASE.PLAYING) {
     canvas.focus({ preventScroll: true });
   }
@@ -492,7 +535,7 @@ function returnToLevelSelect() {
     type: "SELECT_LEVEL",
     levelIndex: state.levelIndex,
   });
-  setGameState(nextState);
+  setGameState(nextState, { resetInput: true });
   if (nextState !== previousState) {
     elements.levelSelect.focus({ preventScroll: true });
   }
@@ -501,7 +544,7 @@ function returnToLevelSelect() {
 function returnToMainMenu() {
   const previousState = state;
   const nextState = transitionGameState(state, { type: "MAIN_MENU" });
-  setGameState(nextState);
+  setGameState(nextState, { resetInput: true });
   if (nextState !== previousState) {
     elements.primary.focus({ preventScroll: true });
   }
@@ -544,7 +587,7 @@ elements.levelSelect.addEventListener("change", () => {
     return;
   }
   systemMessage = "";
-  setGameState(nextState);
+  setGameState(nextState, { resetInput: true });
 }, { signal: eventController.signal });
 
 function handlePointerDown(event) {
@@ -764,7 +807,11 @@ function handleKeyDown(event) {
   }
 
   const key = event.key.toLowerCase();
-  if (elements.helpDialog.open || elements.restartDialog.open) {
+  if (
+    elements.helpDialog.open
+    || elements.restartDialog.open
+    || elements.resetProgressDialog.open
+  ) {
     return;
   }
   const boardOrPageFocused = (
@@ -863,6 +910,15 @@ elements.restartCancel.addEventListener("click", () => {
 elements.restartConfirm.addEventListener("click", confirmRestart, {
   signal: eventController.signal,
 });
+elements.resetProgress.addEventListener("click", openResetProgressDialog, {
+  signal: eventController.signal,
+});
+elements.resetProgressCancel.addEventListener("click", () => {
+  elements.resetProgressDialog.close();
+}, { signal: eventController.signal });
+elements.resetProgressConfirm.addEventListener("click", confirmResetProgress, {
+  signal: eventController.signal,
+});
 elements.resultsRetry.addEventListener("click", retryResult, {
   signal: eventController.signal,
 });
@@ -878,6 +934,11 @@ elements.resultsMainMenu.addEventListener("click", returnToMainMenu, {
 elements.restartDialog.addEventListener("click", (event) => {
   if (event.target === elements.restartDialog) {
     elements.restartDialog.close();
+  }
+}, { signal: eventController.signal });
+elements.resetProgressDialog.addEventListener("click", (event) => {
+  if (event.target === elements.resetProgressDialog) {
+    elements.resetProgressDialog.close();
   }
 }, { signal: eventController.signal });
 elements.sound.addEventListener("click", async () => {
@@ -918,6 +979,9 @@ elements.helpDialog.addEventListener("keydown", closeDialogOnEscape, {
   signal: eventController.signal,
 });
 elements.restartDialog.addEventListener("keydown", closeDialogOnEscape, {
+  signal: eventController.signal,
+});
+elements.resetProgressDialog.addEventListener("keydown", closeDialogOnEscape, {
   signal: eventController.signal,
 });
 elements.debug.addEventListener("click", () => {

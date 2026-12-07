@@ -24,7 +24,7 @@ import { createOutcomeSnapshot } from "../simulation/scoring.js";
  * @typedef {{ message: string, remainingMs: number }} GameFeedback
  * @typedef {{ harvestYield: number, objectiveBonus: number, waterEfficiencyBonus: number, timeBonus: number, total: number }} ScoreBreakdown
  * @typedef {{ kind: "won" | "lost" | "campaign-complete", reason: string | null, score: number, scoreBreakdown: ScoreBreakdown, harvestedCrops: Record<string, number>, waterRemaining: number, waterUsed: number, timeRemainingMs: number }} Outcome
- * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "SELECT_LEVEL" | "MAIN_MENU" | "FEEDBACK"} GameStateEventType
+ * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "SELECT_LEVEL" | "MAIN_MENU" | "RESET_PROGRESS" | "FEEDBACK"} GameStateEventType
  * @typedef {{ type: GameStateEventType, reason?: string, message?: string, levelIndex?: number }} GameStateEvent
  * @typedef {object} GameState
  * @property {GamePhase} phase
@@ -214,6 +214,10 @@ export function transitionGameState(state, event) {
         GAME_PHASE.CAMPAIGN_COMPLETE,
       ].includes(state.phase)
         ? createLevelState(0, GAME_PHASE.MENU, state.campaignProgress)
+        : state;
+    case "RESET_PROGRESS":
+      return state.phase === GAME_PHASE.MENU
+        ? createLevelState(0, GAME_PHASE.MENU, createInitialCampaignProgress())
         : state;
     case "RETRY":
       return state.phase === GAME_PHASE.LEVEL_LOST
