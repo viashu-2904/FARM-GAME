@@ -14,6 +14,7 @@ import { isCropConnectedToWater } from "./src/simulation/placement.js";
 import {
   CROP_DEFINITIONS,
   DEFAULT_CROP_ID,
+  getCropVisualStage,
   isCropAvailable,
 } from "./src/levels/crops.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "./src/state/game-state.js";
@@ -126,6 +127,7 @@ if (
 
 const eventController = new AbortController();
 const resizeObserver = new ResizeObserver(resizeCanvas);
+const reducedMotionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 const storedProgress = loadCampaignProgress();
 let state = createInitialGameState(storedProgress.progress);
 let selectedTool = "plant";
@@ -141,6 +143,8 @@ let accumulator = 0;
 let lastHudSignature = "";
 let debugOverlay = false;
 let soundEnabled = false;
+let reducedMotion = reducedMotionPreference.matches;
+let harvestEffect = null;
 const soundAvailable = isSoundAvailable();
 let systemMessage = "";
 let persistenceMessage = storedProgress.error || "";
@@ -255,6 +259,7 @@ function setGameState(nextState, { resetInput = false } = {}) {
     return;
   }
 
+  playSimulationCues(state, nextState);
   const phaseChanged = state.phase !== nextState.phase;
   const levelChanged = state.levelIndex !== nextState.levelIndex;
   const resultPhases = [
@@ -313,6 +318,7 @@ function setGameState(nextState, { resetInput = false } = {}) {
 
 function resetRunInput() {
   tutorialState = createLevelOneTutorial();
+  harvestEffect = null;
   selectedTool = "plant";
   irrigationPattern = "single";
   selectedCropId = isCropAvailable(DEFAULT_CROP_ID, state.level.id)
@@ -324,6 +330,64 @@ function resetRunInput() {
     column: Math.min(1, state.level.columns - 1),
   };
   keyboardCursorActive = false;
+}
+
+function playSimulationCues(previousState, nextState) {
+  if (!soundEnabled) {
+    return;
+  }
+
+  let cue = null;
+  for (const tile of nextState.tiles) {
+    if (tile.crop === null) {
+      continue;
+    }
+    const previousTile = previousState.tiles.find((candidate) => candidate.id === tile.id);
+    if (previousTile?.crop === null || previousTile?.crop === undefined) {
+      continue;
+    }
+    if (previousTile.crop.status !== "mature" && tile.crop.status === "mature") {
+      cue = "mature";
+      break;
+    }
+    if (
+      previousTile.crop.status !== "mature"
+      && previousTile.crop.status !== "withered"
+      && tile.crop.status !== "withered"
+      && getCropVisualStage(
+        CROP_DEFINITIONS[tile.crop.type],
+        previousTile.crop.growthMs,
+      ).name !== getCropVisualStage(
+        CROP_DEFINITIONS[tile.crop.type],
+        tile.crop.growthMs,
+      ).name
+    ) {
+      cue = "grow";
+      break;
+    }
+  }
+
+  if (
+    previousState.phase === GAME_PHASE.PLAYING
+    && nextState.phase === GAME_PHASE.PLAYING
+    && previousState.level.geometryShift !== null
+    && nextState.level.geometryShift !== null
+  ) {
+    const schedule = previousState.level.geometryShift;
+    const beforeShift = schedule.intervalMs - previousState.geometry.elapsedMs;
+    const afterShift = schedule.intervalMs - nextState.geometry.elapsedMs;
+    if (beforeShift > schedule.warningMs && afterShift <= schedule.warningMs) {
+      cue = "warning";
+    }
+  }
+  if (nextState.phase === GAME_PHASE.LEVEL_WON) {
+    cue = "win";
+  } else if (nextState.phase === GAME_PHASE.LEVEL_LOST) {
+    cue = "loss";
+  }
+  if (cue !== null) {
+    playSound(cue);
+  }
 }
 
 function startLevelOneTutorial({ reset = false } = {}) {
@@ -419,7 +483,16 @@ function frame(timestamp) {
   }
 
   if (viewport) {
-    renderGame(context, state, viewport, debugOverlay, getPlacementPreview());
+    renderGame(
+      context,
+      state,
+      viewport,
+      debugOverlay,
+      getPlacementPreview(),
+      timestamp,
+      reducedMotion,
+      harvestEffect,
+    );
   }
   animationFrameId = window.requestAnimationFrame(frame);
 }
@@ -741,6 +814,13 @@ function performSelectedAction(tileId) {
       playSound(soundName);
     }
   }
+  if (harvested && previousTile.crop?.status === "mature") {
+    harvestEffect = {
+      tileId,
+      points: nextState.score - previousState.score,
+      startedAt: performance.now(),
+    };
+  }
   if (planted || irrigated || removed || harvested) {
     previewTileId = null;
   }
@@ -1013,6 +1093,9 @@ canvas.addEventListener("pointerleave", handlePointerLeave, {
   signal: eventController.signal,
 });
 window.addEventListener("keydown", handleKeyDown, { signal: eventController.signal });
+reducedMotionPreference.addEventListener("change", (event) => {
+  reducedMotion = event.matches;
+}, { signal: eventController.signal });
 window.addEventListener("resize", resizeCanvas, { signal: eventController.signal });
 window.addEventListener("pagehide", cleanup, {
   once: true,

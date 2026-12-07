@@ -50,8 +50,15 @@ actions. The Canvas renderer receives state but never changes it.
 The HUD keeps the level objective, score progress, water, timer, crop counts,
 and current crop/tool selection visible around the board. Crop and tool buttons,
 pause/resume, restart, sound, and the field guide are wired to game actions.
-The sound toggle opts into short synthesized effects; the help dialog documents
-mouse, touch, keyboard, irrigation, and crop rules.
+The sound toggle opts into short synthesized effects after the user's click.
+Planting, irrigation, crop growth and maturity, harvest, gate warnings, wins,
+and losses each have distinct restrained cues; muting also silences active
+tones. The Canvas uses original drawn terrain, crop silhouettes, irrigation
+channels, selection marks, telegraphs, and harvest feedback, with text/symbol
+labels and texture so important states are not color-only. Water, crop, and
+harvest animations are render-only and freeze into static states when reduced
+motion is requested. The help dialog documents mouse, touch, keyboard,
+irrigation, and crop rules.
 
 The campaign registry gives each level an independent grid, water source and
 budget, crop list, score or mixed-harvest objective, timer policy, geometry
@@ -257,6 +264,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - [x] Implement Level 4's mixed harvest, shifting gates, constrained water route, short countdown, and tested winning strategy.
 - [x] Add a deterministic final-score breakdown, resource-exhaustion losses, persisted win records, and accessible results actions.
 - [x] Complete campaign reset flow with confirmation, clean run/input resets, and local-storage failure fallback.
+- [x] Polish original Canvas art, distinguish visual states beyond color, add render-only water/crop/harvest feedback, and complete muted, user-activated sound cues with reduced-motion support.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm the original Level 1 brief and compare the Level 2 request with its source brief when available.
@@ -274,5 +282,5 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - First Furrow is intentionally tutorial-easy: one harvested Turnip or Bean
   satisfies its objective, but the tutorial requires selecting a crop and
   connecting that crop to player-placed irrigation before growth and harvest.
-- The current Canvas field and visual treatment are scaffolding, not a locked
-  final art direction.
+- Canvas art is drawn locally at runtime; no external or hotlinked assets are
+  required. Its visual language remains open to further art-direction changes.
