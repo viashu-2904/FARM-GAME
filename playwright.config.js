@@ -6,6 +6,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   timeout: 180_000,
+  outputDir: ".playwright-output",
   expect: {
     timeout: 12_000,
   },

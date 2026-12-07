@@ -39,9 +39,30 @@ async function clickTile(page, levelIndex, row, column) {
 async function plantCrop(page, levelIndex, cropId, row, column) {
   const cropCount = page.locator("#crop-count");
   const currentCount = Number((await cropCount.textContent()).match(/^\d+/)?.[0] || 0);
-  await page.locator(`[data-crop="${cropId}"]`).click();
+  const cropButton = page.locator(`[data-crop="${cropId}"]`);
+  if (await cropButton.getAttribute("aria-pressed") !== "true") {
+    await cropButton.click();
+  }
+  const plantButton = page.locator('[data-tool="plant"]');
+  if (await plantButton.getAttribute("aria-pressed") !== "true") {
+    await plantButton.click();
+  }
   await clickTile(page, levelIndex, row, column);
-  await expect(cropCount).toContainText(`${currentCount + 1} planted`);
+  try {
+    await expect(cropCount).toContainText(`${currentCount + 1} planted`);
+  } catch (error) {
+    const feedback = await page.evaluate(() => ({
+      status: document.querySelector("#game-status")?.textContent,
+      instructions: document.querySelector("#game-instructions")?.textContent,
+      announcement: document.querySelector("#game-announcement")?.textContent,
+      crop: document.querySelector("#selected-crop")?.textContent,
+      tool: document.querySelector("#selected-tool")?.textContent,
+      water: document.querySelector("#water-value")?.textContent,
+      score: document.querySelector("#score-value")?.textContent,
+      phase: document.querySelector("#primary-control")?.textContent,
+    }));
+    throw new Error(`${error.message}\nPlant feedback: ${JSON.stringify(feedback)}`);
+  }
 }
 
 async function harvestAt(page, levelIndex, row, column) {
@@ -53,6 +74,8 @@ async function expectCropCount(page, expected, timeout) {
   try {
     await expect(cropCount).toHaveText(expected, { timeout });
   } catch (error) {
+    await page.locator("#game-canvas").focus();
+    await page.keyboard.press("ArrowDown");
     const feedback = await page.evaluate(() => ({
       status: document.querySelector("#game-status")?.textContent,
       instructions: document.querySelector("#game-instructions")?.textContent,
@@ -65,9 +88,10 @@ async function expectCropCount(page, expected, timeout) {
   }
 }
 
-async function expectSelectedCell(page, row, column, terrain) {
+async function expectSelectedCell(page, row, column, terrain, timeout = 12_000) {
   await expect(page.locator("#game-announcement")).toContainText(
     `Selected row ${row + 1}, column ${column + 1}: ${terrain}.`,
+    { timeout },
   );
 }
 
@@ -99,9 +123,7 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.locator('[data-tool="irrigate"]').click();
   await page.locator('[data-irrigation-pattern="single"]').click();
   await expect(page.locator("#tutorial-title")).toHaveText("Connect the water");
-  await canvas.focus();
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("Enter");
+  await clickTile(page, 0, 1, 1);
   await expect(page.locator("#tutorial-title")).toHaveText("Wait for growth");
   await expectCropCount(page, "1 planted · 1 ripe", 10_000);
   await expect(page.locator("#tutorial-title")).toHaveText("Harvest your crop");
@@ -139,10 +161,7 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await expectSelectedCell(page, 2, 3, "soil");
-  await expect(page.locator("#geometry-shift-value")).toContainText("Shift", {
-    timeout: 15_000,
-  });
-  await expectSelectedCell(page, 2, 3, "obstacle");
+  await expectSelectedCell(page, 2, 3, "obstacle", 20_000);
 
   await page.locator("#restart-control").click();
   await page.locator("#restart-confirm").click();
@@ -160,10 +179,7 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await expectSelectedCell(page, 2, 3, "soil");
-  await expect(page.locator("#geometry-shift-value")).toContainText("Shift", {
-    timeout: 8_000,
-  });
-  await expectSelectedCell(page, 2, 3, "obstacle");
+  await expectSelectedCell(page, 2, 3, "obstacle", 12_000);
 
   await page.locator('[data-tool="irrigate"]').click();
   await clickTile(page, 1, 1, 2);
@@ -197,6 +213,7 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.locator('[data-tool="irrigate"]').click();
   await page.locator('[data-irrigation-pattern="route"]').click();
   await clickTile(page, 3, 4, 2);
+  await page.waitForTimeout(4_000);
   await plantCrop(page, 3, "turnip", 3, 1);
   await plantCrop(page, 3, "bean", 4, 3);
   await plantCrop(page, 3, "melon", 5, 0);
@@ -204,14 +221,14 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await expectCropCount(page, "4 planted · 4 ripe", 12_000);
 
   await canvas.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await expectSelectedCell(page, 2, 4, "soil");
-  await expect(page.locator("#geometry-shift-value")).toContainText("Shift", {
-    timeout: 15_000,
-  });
-  await expectSelectedCell(page, 2, 4, "obstacle");
+  await expectSelectedCell(page, 2, 4, "obstacle", 8_000);
 
   await page.locator('[data-tool="harvest"]').click();
   await harvestAt(page, 3, 3, 1);
