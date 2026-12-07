@@ -160,6 +160,7 @@ test("terminal resolution is deterministic at the timer boundary", () => {
   state = {
     ...state,
     score: state.level.objective.targetScore - 8,
+    harvestedTiles: { "tile-3-2": 1 },
     timer: { ...state.timer, remainingMs: 50 },
     tiles: state.tiles.map((tile) => (
       tile.id === "tile-2-1"
@@ -273,6 +274,7 @@ test("restarting after a gate shift restores every Level 2 run value", () => {
   assert.deepEqual(restarted.geometry, cleanLevelTwo.geometry);
   assert.deepEqual(restarted.hazards, cleanLevelTwo.hazards);
   assert.deepEqual(restarted.harvestedCrops, {});
+  assert.deepEqual(restarted.harvestedTiles, {});
   assert.equal(restarted.feedback, null);
   assert.equal(restarted.outcome, null);
   assert.deepEqual(restarted.campaignProgress, cleanLevelTwo.campaignProgress);

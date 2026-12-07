@@ -44,6 +44,7 @@ export function updateHud(
   const matureCrops = crops.filter((tile) => tile.crop.status === "mature").length;
   const targetScore = state.level.objective.targetScore;
   const requiredCrops = state.level.objective.requiredCrops || [];
+  const requiredHarvestTiles = state.level.objective.requiredHarvestTiles || [];
   const harvestProgress = requiredCrops.map(({ cropId, count }) => {
     const definition = getCropDefinition(cropId);
     if (definition === null) {
@@ -51,6 +52,9 @@ export function updateHud(
     }
     return `${definition.name} ${Math.min(state.harvestedCrops?.[cropId] || 0, count)}/${count}`;
   }).join(" · ");
+  const harvestTileProgress = requiredHarvestTiles.map(({ tileId, count, label }) => (
+    `${label} ${Math.min(state.harvestedTiles?.[tileId] || 0, count)}/${count}`
+  )).join(" · ");
   const scoreRatio = targetScore > 0
     ? Math.max(0, Math.min(1, state.score / targetScore))
     : 0;
@@ -87,6 +91,7 @@ export function updateHud(
     state.level.description,
     state.level.objective.description,
     requiredCrops.length > 0 ? `Harvest mix: ${harvestProgress}.` : "",
+    requiredHarvestTiles.length > 0 ? `Required plots: ${harvestTileProgress}.` : "",
   ].filter(Boolean).join(" ");
   elements.scoreValue.textContent = `${state.score} / ${targetScore}`;
   elements.scoreMeter.setAttribute("aria-valuemax", String(targetScore));

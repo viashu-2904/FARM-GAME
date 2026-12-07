@@ -172,8 +172,9 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
 
   assert.equal(elements.levelNumber.textContent, "02 / 04");
   assert.equal(elements.levelName.textContent, "Better Rows");
-  assert.match(elements.levelObjective.textContent, /Harvest 45 points/);
-  assert.equal(elements.scoreValue.textContent, "14 / 45");
+  assert.match(elements.levelObjective.textContent, /Harvest 61 points/);
+  assert.match(elements.levelObjective.textContent, /Lower bed \(4,3\) 0\/1/);
+  assert.equal(elements.scoreValue.textContent, "14 / 61");
   assert.equal(elements.scoreMeter.getAttribute("aria-valuenow"), "14");
   assert.equal(elements.waterValue.textContent, "5.0 / 36");
   assert.equal(elements.waterLabel.textContent, "Water · LOW");

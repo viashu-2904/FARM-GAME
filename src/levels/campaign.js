@@ -17,7 +17,8 @@
  *     type: "harvest-score" | "mixed-harvest",
  *     targetScore: number,
  *     description: string,
- *     requiredCrops?: readonly { cropId: string, count: number }[]
+ *     requiredCrops?: readonly { cropId: string, count: number }[],
+ *     requiredHarvestTiles?: readonly { tileId: string, count: number, label: string }[]
  *   },
  *   timer: { enabled: boolean, durationMs: number },
  *   geometryHazards: readonly { kind: string, terrain: string, cells: readonly (readonly [number, number])[], description: string }[],
@@ -110,6 +111,25 @@ function defineLevel(config) {
     requiredCropIds.add(requirement.cropId);
   }
 
+  const requiredHarvestTiles = config.objective.requiredHarvestTiles || [];
+  const requiredHarvestTileIds = new Set();
+  for (const requirement of requiredHarvestTiles) {
+    const coordinates = /^tile-(\d+)-(\d+)$/.exec(requirement.tileId);
+    const row = coordinates ? Number(coordinates[1]) : -1;
+    const column = coordinates ? Number(coordinates[2]) : -1;
+    if (
+      !coordinates
+      || !Number.isInteger(requirement.count)
+      || requirement.count <= 0
+      || !requirement.label
+      || ![TERRAIN.SOIL, TERRAIN.FERTILE_SOIL].includes(terrainMap[row]?.[column])
+      || requiredHarvestTileIds.has(requirement.tileId)
+    ) {
+      throw new TypeError(`Invalid required harvest tile in ${config.id}: ${requirement.tileId}.`);
+    }
+    requiredHarvestTileIds.add(requirement.tileId);
+  }
+
   if (geometryShift !== null) {
     if (
       !Number.isInteger(geometryShift.intervalMs)
@@ -154,6 +174,13 @@ function defineLevel(config) {
       ...config.objective,
       ...(requiredCrops.length > 0
         ? { requiredCrops: Object.freeze(requiredCrops.map((requirement) => Object.freeze({ ...requirement }))) }
+        : {}),
+      ...(requiredHarvestTiles.length > 0
+        ? {
+          requiredHarvestTiles: Object.freeze(
+            requiredHarvestTiles.map((requirement) => Object.freeze({ ...requirement })),
+          ),
+        }
         : {}),
     }),
     timer: Object.freeze({ ...config.timer }),
@@ -228,7 +255,7 @@ export const CAMPAIGN_LEVELS = Object.freeze([
       "#######",
       "S.+X..#",
       "#.+..+#",
-      "#..X+.#",
+      "#X.X+.#",
       "#.++..#",
     ],
     waterSource: { row: 1, column: 0 },
@@ -239,16 +266,19 @@ export const CAMPAIGN_LEVELS = Object.freeze([
     availableCrops: ["turnip", "bean", "melon"],
     objective: {
       type: "harvest-score",
-      targetScore: 45,
-      description: "Harvest 45 points. Plan crops around the shifting gate and keep a route in reserve.",
+      targetScore: 61,
+      description: "Harvest 61 points, including one crop from the lower bed after the gate opens.",
+      requiredHarvestTiles: [
+        { tileId: "tile-3-2", count: 1, label: "Lower bed (4,3)" },
+      ],
     },
-    timer: { enabled: true, durationMs: 75000 },
+    timer: { enabled: true, durationMs: 45000 },
     geometryHazards: [
       {
         kind: "broken-wall",
         terrain: TERRAIN.OBSTACLE,
-        cells: [[1, 3], [3, 3]],
-        description: "The wall leaves one central passage between the beds.",
+        cells: [[1, 3], [3, 1], [3, 3]],
+        description: "The wall blocks the lower-left detour, leaving the shifting central gate as the safe passage between beds.",
       },
     ],
     geometryShift: {

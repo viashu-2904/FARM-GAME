@@ -38,6 +38,7 @@ import { createOutcomeSnapshot } from "../simulation/scoring.js";
  * @property {GeometryState} geometry
  * @property {number} score
  * @property {Record<string, number>} harvestedCrops
+ * @property {Record<string, number>} harvestedTiles
  * @property {{ unlockedLevelIndex: number, bestScores: Record<string, number>, completedLevels: string[] }} campaignProgress
  * @property {Outcome | null} outcome
  * @property {GameFeedback | null} feedback
@@ -57,6 +58,9 @@ export function isLevelObjectiveComplete(state) {
   return state.score >= objective.targetScore
     && (objective.requiredCrops || []).every(({ cropId, count }) => (
       (state.harvestedCrops?.[cropId] || 0) >= count
+    ))
+    && (objective.requiredHarvestTiles || []).every(({ tileId, count }) => (
+      (state.harvestedTiles?.[tileId] || 0) >= count
     ));
 }
 
@@ -118,6 +122,7 @@ function createLevelState(levelIndex, phase, campaignProgress) {
     },
     score: 0,
     harvestedCrops: {},
+    harvestedTiles: {},
     outcome: null,
     feedback: null,
   };

@@ -341,6 +341,10 @@ export function applyPlayerAction(state, action) {
       ...state.harvestedCrops,
       [cropDefinition.id]: (state.harvestedCrops[cropDefinition.id] || 0) + 1,
     },
+    harvestedTiles: {
+      ...state.harvestedTiles,
+      [tile.id]: (state.harvestedTiles[tile.id] || 0) + 1,
+    },
     feedback: {
       message: `Harvested ${cropDefinition.name}: +${cropDefinition.scoreValue} points. Plot cleared.`,
       remainingMs: 2500,

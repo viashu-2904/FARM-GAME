@@ -100,9 +100,11 @@ Better Rows adds a shifting gate to the crop-and-irrigation loop. The gate
 alternates between two inner-lane cells every 15 seconds, with a four-second
 countdown and highlighted destination lane. Empty cells become blocking terrain;
 channels in the destination lane are temporarily blocked and irrigation
-connectivity is recomputed, while planted crops stay protected. The 75-second
-season starts with 36 water and asks for 45 harvest points. A planned
-melon/bean/turnip harvest can win before the first water levy. Pausing freezes
+connectivity is recomputed, while planted crops stay protected. A fixed wall
+closes the lower-left detour, so the 45-second, 36-water season asks for 61
+harvest points, including one crop from the lower bed after the gate opens.
+A planned two-melon/lower-turnip harvest wins before the second water levy.
+Pausing freezes
 both the season timer and gate schedule.
 
 Water's Edge introduces a required mixed harvest: one Turnip, one Bean, and

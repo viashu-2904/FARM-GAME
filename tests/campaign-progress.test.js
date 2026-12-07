@@ -90,7 +90,7 @@ test("saved Level 3 unlocks remain valid after the mixed-harvest objective chang
     unlockedLevelIndex: 3,
     bestScores: {
       "first-furrow": 8,
-      "better-rows": 45,
+      "better-rows": 61,
       "waters-edge": 28,
     },
   };

@@ -16,6 +16,9 @@ test("central transitions reject illegal phase changes and advance all campaign 
       harvestedCrops: Object.fromEntries(
         (state.level.objective.requiredCrops || []).map(({ cropId, count }) => [cropId, count]),
       ),
+      harvestedTiles: Object.fromEntries(
+        (state.level.objective.requiredHarvestTiles || []).map(({ tileId, count }) => [tileId, count]),
+      ),
     };
     state = transitionGameState(state, { type: "WIN" });
     assert.equal(state.phase, GAME_PHASE.LEVEL_WON);
@@ -36,6 +39,7 @@ test("restart clears run state and creates a fresh playing level", () => {
     hazards: { elapsedMs: 9000, count: 2 },
     score: 18,
     harvestedCrops: { turnip: 1 },
+    harvestedTiles: { "tile-3-2": 1 },
     feedback: { message: "old action", remainingMs: 500 },
   };
 
@@ -49,6 +53,7 @@ test("restart clears run state and creates a fresh playing level", () => {
   assert.equal(restarted.water.available, restarted.level.startingWater);
   assert.equal(restarted.seeds.available, restarted.level.startingSeeds);
   assert.deepEqual(restarted.harvestedCrops, {});
+  assert.deepEqual(restarted.harvestedTiles, {});
   assert.deepEqual(restarted.geometry, initial.geometry);
   assert.deepEqual(restarted.hazards, initial.hazards);
   assert.equal(restarted.feedback, null);
@@ -60,7 +65,13 @@ test("restart clears run state and creates a fresh playing level", () => {
 test("the mixed Level 3 objective requires every crop type as well as its score", () => {
   let state = transitionGameState(createInitialGameState(), { type: "START" });
   for (let levelIndex = 0; levelIndex < 2; levelIndex += 1) {
-    state = { ...state, score: state.level.objective.targetScore };
+    state = {
+      ...state,
+      score: state.level.objective.targetScore,
+      harvestedTiles: Object.fromEntries(
+        (state.level.objective.requiredHarvestTiles || []).map(({ tileId, count }) => [tileId, count]),
+      ),
+    };
     state = transitionGameState(state, { type: "WIN" });
     state = transitionGameState(state, { type: "ADVANCE" });
   }
@@ -80,6 +91,25 @@ test("the mixed Level 3 objective requires every crop type as well as its score"
     harvestedCrops: { turnip: 1, bean: 1, melon: 1 },
   };
   assert.equal(transitionGameState(completeMix, { type: "WIN" }).phase, GAME_PHASE.LEVEL_WON);
+});
+
+test("Level 2 rejects score-only wins until the lower bed has been harvested", () => {
+  let state = transitionGameState(createInitialGameState(), { type: "START" });
+  state = {
+    ...state,
+    score: state.level.objective.targetScore,
+  };
+  state = transitionGameState(state, { type: "WIN" });
+  state = transitionGameState(state, { type: "ADVANCE" });
+
+  const scoreOnly = { ...state, score: state.level.objective.targetScore };
+  assert.strictEqual(transitionGameState(scoreOnly, { type: "WIN" }), scoreOnly);
+
+  const completed = {
+    ...scoreOnly,
+    harvestedTiles: { "tile-3-2": 1 },
+  };
+  assert.equal(transitionGameState(completed, { type: "WIN" }).phase, GAME_PHASE.LEVEL_WON);
 });
 
 test("player actions are ignored while paused and after a level outcome", () => {

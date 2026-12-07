@@ -52,8 +52,11 @@ test("the four campaign levels have distinct, complete configurations", () => {
   assert.equal(CAMPAIGN_LEVELS[0].startingWater, 40);
   assert.equal(CAMPAIGN_LEVELS[0].objective.targetScore, 8);
   assert.equal(CAMPAIGN_LEVELS[1].startingWater, 36);
-  assert.equal(CAMPAIGN_LEVELS[1].objective.targetScore, 45);
-  assert.equal(CAMPAIGN_LEVELS[1].timer.durationMs, 75000);
+  assert.equal(CAMPAIGN_LEVELS[1].objective.targetScore, 61);
+  assert.deepEqual(CAMPAIGN_LEVELS[1].objective.requiredHarvestTiles, [
+    { tileId: "tile-3-2", count: 1, label: "Lower bed (4,3)" },
+  ]);
+  assert.equal(CAMPAIGN_LEVELS[1].timer.durationMs, 45000);
   assert.equal(CAMPAIGN_LEVELS[1].geometryShift.intervalMs, 15000);
   assert.equal(CAMPAIGN_LEVELS[1].geometryShift.warningMs, 4000);
   assert.equal(CAMPAIGN_LEVELS[1].geometryShift.phases.length, 2);

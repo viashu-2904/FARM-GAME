@@ -138,7 +138,9 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.locator("#results-next").click();
 
   await expect(page.locator("#level-name")).toHaveText("Better Rows");
-  await expect(page.locator("#timer-value")).toHaveText("01:15");
+  await expect(page.locator("#timer-value")).toHaveText("00:45");
+  await expect(page.locator("#level-objective")).toContainText("61 points");
+  await expect(page.locator("#level-objective")).toContainText("Lower bed (4,3) 0/1");
   const pause = page.locator("#pause-control");
   await pause.click();
   await expect(pause).toHaveText("Resume");
@@ -153,7 +155,7 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.locator("#restart-control").click();
   await expect(page.locator("#restart-dialog")).toBeVisible();
   await page.locator("#restart-confirm").click();
-  await expect(page.locator("#timer-value")).toHaveText("01:15");
+  await expect(page.locator("#timer-value")).toHaveText("00:45");
   await expect(page.locator("#water-value")).toHaveText("36.0 / 36");
   await expect(page.locator("#geometry-shift-value")).toHaveText("Gate · 00:15");
 
@@ -168,27 +170,27 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.locator('[data-tool="irrigate"]').click();
   await clickTile(page, 1, 1, 1);
   await plantCrop(page, 1, "melon", 1, 2);
-  await plantCrop(page, 1, "bean", 2, 1);
+  await plantCrop(page, 1, "melon", 2, 1);
   await expectCropCount(page, "2 planted · 2 ripe", 12_000);
   await page.locator('[data-tool="harvest"]').click();
   await harvestAt(page, 1, 1, 2);
   await harvestAt(page, 1, 2, 1);
-  await expect(page.locator("#score-value")).toHaveText("44 / 45");
+  await expect(page.locator("#score-value")).toHaveText("60 / 61");
 
   await canvas.focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
-  await expectSelectedCell(page, 2, 3, "soil");
-  await expectSelectedCell(page, 2, 3, "obstacle", 12_000);
+  await expectSelectedCell(page, 2, 3, "obstacle", 20_000);
 
   await page.locator('[data-tool="irrigate"]').click();
-  await clickTile(page, 1, 1, 2);
-  await plantCrop(page, 1, "turnip", 2, 2);
+  await page.locator('[data-irrigation-pattern="route"]').click();
+  await clickTile(page, 1, 2, 2);
+  await plantCrop(page, 1, "turnip", 3, 2);
   await expectCropCount(page, "1 planted · 1 ripe", 8_000);
   await page.locator('[data-tool="harvest"]').click();
-  await harvestAt(page, 1, 2, 2);
+  await harvestAt(page, 1, 3, 2);
   await expect(resultsTitle).toHaveText("Level complete");
-  await expect(page.locator("#score-value")).toHaveText("52 / 45");
+  await expect(page.locator("#score-value")).toHaveText("68 / 61");
   await page.locator("#results-next").click();
 
   await expect(page.locator("#level-name")).toHaveText("Water's Edge");
