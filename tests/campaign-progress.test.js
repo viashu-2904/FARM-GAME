@@ -63,7 +63,7 @@ test("campaign progress persists and invalid storage is reported", () => {
       unlockedLevelIndex: 2,
       bestScores: { "first-furrow": 24 },
     }, storage),
-    /not backed by completed objective/,
+    /not backed by a completed objective/,
   );
 });
 

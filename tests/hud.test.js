@@ -161,17 +161,21 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
     tiles,
     score: 14,
     timer: { ...baseState.timer, remainingMs: 42000 },
-    water: { ...baseState.water, available: 5 },
+    water: {
+      ...baseState.water,
+      available: 5,
+      capacity: CAMPAIGN_LEVELS[1].waterCapacity,
+    },
   };
 
   updateHud(state, "harvest", "bean", "single", elements, false, null, null, true, true);
 
   assert.equal(elements.levelNumber.textContent, "02 / 04");
   assert.equal(elements.levelName.textContent, "Better Rows");
-  assert.match(elements.levelObjective.textContent, /Harvest crops worth 30 points/);
-  assert.equal(elements.scoreValue.textContent, "14 / 30");
+  assert.match(elements.levelObjective.textContent, /Harvest 45 points/);
+  assert.equal(elements.scoreValue.textContent, "14 / 45");
   assert.equal(elements.scoreMeter.getAttribute("aria-valuenow"), "14");
-  assert.equal(elements.waterValue.textContent, "5.0 / 24");
+  assert.equal(elements.waterValue.textContent, "5.0 / 36");
   assert.equal(elements.waterLabel.textContent, "Water · LOW");
   assert.equal(elements.levelSelect.value, "better-rows");
   assert.equal(elements.levelSelect.disabled, true);

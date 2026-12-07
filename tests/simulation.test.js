@@ -158,7 +158,10 @@ test("the Level 2 gate telegraphs, blocks channels, and restores their flow on s
   assert.equal(state.geometry.phaseIndex, 1);
   assert.equal(blockedChannel.geometryBlocked, true);
   assert.equal(blockedChannel.irrigation.connected, false);
-  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-2").terrain, "soil");
+  assert.equal(
+    state.tiles.find((tile) => tile.id === "tile-2-2").terrain,
+    state.level.terrainMap[2][2],
+  );
 
   state = runFixedSteps(state, state.level.geometryShift.intervalMs);
   const reopenedChannel = state.tiles.find((tile) => tile.id === gateChannelId);

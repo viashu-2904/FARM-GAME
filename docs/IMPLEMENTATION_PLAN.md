@@ -14,6 +14,10 @@ there is no bundler, so a build step is not required.
 Install Node.js, then run `npm run dev` from the project root and open
 `http://127.0.0.1:4173`. Run the Canvas viewport, coordinate conversion, crop-data, placement,
 state-transition, and simulation unit tests with `npm test`.
+Tests use Node's built-in `node:test` runner, require no browser, and cover
+water spending/refunds, crop growth and harvest eligibility, collisions,
+irrigation connectivity, geometry shifts, timer/outcome boundaries, scoring,
+campaign unlocks, and full restart resets.
 The Canvas uses a logical resolution of 960×540 and scales uniformly into the
 available stage; its backing bitmap follows the display size and device pixel
 ratio for crisp rendering.
@@ -253,6 +257,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - [x] Establish a no-dependency vanilla browser entry point and `npm run dev`.
 - [x] Start a responsive, HiDPI-aware placeholder Canvas with a RAF loop.
 - [x] Add cleanup-safe resize/page lifecycle handling and viewport fit tests.
+- [x] Add deterministic Node.js unit coverage for simulation rules, boundary conditions, campaign progress, and restart behavior.
 - [x] Add a responsive, state-driven HUD with level/resources/crop counts, wired controls, help, and optional sound effects.
 - [x] Audit desktop, tablet, phone, and landscape layouts; keep controls reachable and add keyboard tile announcements plus explicit low-water/countdown text states.
 - [x] Define documented state, level, tile, crop, irrigation, water, timer, score, and outcome data.
