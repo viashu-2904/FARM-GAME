@@ -142,9 +142,21 @@ Open <http://127.0.0.1:4173>. The development server serves local files and
 binds to loopback by default. It sets a Content Security Policy and does not
 make outbound requests for game resources.
 
-There is **no build command**: the game runs directly from browser ES modules
-and has no bundler or production-build script. Host the root HTML, JavaScript,
-and CSS files with a static web server to deploy it.
+Create a static production package without a bundler:
+
+```sh
+npm run build
+```
+
+The build is written to `dist/` and contains the HTML, CSS, `game.js`, and
+`src/` modules. Host `dist/` with any static web server. The build does not
+include tests, documentation, or development-server files.
+
+Run the repository JavaScript syntax check:
+
+```sh
+npm run lint
+```
 
 ## Tests
 
@@ -173,6 +185,10 @@ offline. It fails on browser console warnings/errors, failed requests, or
 off-origin network requests. Traces are retained on test failure in
 `.playwright-output/`.
 
+The final release audit, exact command results, manual checklist, and
+remaining gate status are recorded in
+[docs/FINAL_QA_REPORT.md](docs/FINAL_QA_REPORT.md).
+
 ## Project structure
 
 ```text
@@ -181,7 +197,9 @@ off-origin network requests. Traces are retained on test failure in
 │   ├── IMPLEMENTATION_PLAN.md
 │   └── LEVEL_BALANCE.md
 ├── scripts/
-│   └── dev-server.js
+│   ├── build.js        # Static production packaging
+│   ├── dev-server.js   # Loopback development server
+│   └── lint.js         # JavaScript syntax validation
 ├── src/
 │   ├── audio/          # Optional synthesized sound
 │   ├── input/          # Pointer/grid mapping and action creation
@@ -245,7 +263,7 @@ guaranteed.
 ## Development notes and limitations
 
 - `npm run dev`, `npm test`, and `npm run test:e2e` are the available package
-  scripts. There is no build or lint script.
+  scripts.
 - Simulation rules should remain deterministic and browser-independent where
   practical; rendering should remain read-only.
 - Add or update focused tests when changing campaign rules, objectives, state

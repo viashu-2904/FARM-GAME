@@ -6,8 +6,8 @@ At project start, the workspace had three empty files: `index.html`, `game.js`,
 and `style.css`, with no package manifest, framework, assets, or game logic.
 The shipped app uses vanilla HTML, CSS, and JavaScript with no framework or
 runtime dependencies. `index.html` loads `game.js` as a browser ES module. A
-small Node-based static server supports `npm run dev`; there is no bundler or
-build script, so the browser runs the source modules directly.
+small Node-based static server supports `npm run dev`. `npm run build` creates
+`dist/` as a static production package; no bundler is used.
 
 ## Running and testing the shell
 
@@ -25,8 +25,8 @@ ratio for crisp rendering. For browser tests, install Playwright Chromium with
 `npx playwright install chromium` and run `npm run test:e2e`. The browser suite
 covers the real-control four-level journey, saved progress, corrupt-save
 fallback, local-only debug mode, offline play after initial page load, and
-browser console/network diagnostics. There is no production build or lint
-command.
+browser console/network diagnostics. `npm run lint` checks JavaScript syntax
+and `npm run build` packages the static root files and `src/` modules.
 
 ## Module structure and current implementation
 

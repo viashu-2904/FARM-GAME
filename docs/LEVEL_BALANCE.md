@@ -165,3 +165,14 @@ npm run test:e2e
 
 The balance-sensitive assertions live in `tests/simulation.test.js`,
 `tests/campaign.test.js`, and `tests/e2e/campaign.spec.js`.
+
+## Final QA status
+
+The balance configurations and exact winning ledgers remained unchanged in the
+release audit. Node unit tests verify the Level 2 and Level 4 winning routes,
+and the campaign journey historically completed all four levels through the UI.
+The final Playwright rerun at 1280×900 did not pass: Level 1 failed with a
+Turnip reaching a withered state after the tutorial channel step, before the
+journey reached Levels 2–4. Direct browser reproduction of the Level 1 tutorial
+route passed. See [FINAL_QA_REPORT.md](FINAL_QA_REPORT.md) for command evidence
+and release-gate status.
