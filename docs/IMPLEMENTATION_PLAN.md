@@ -60,6 +60,13 @@ harvest animations are render-only and freeze into static states when reduced
 motion is requested. The help dialog documents mouse, touch, keyboard,
 irrigation, and crop rules.
 
+The layout keeps the board and controls within one viewport, compacts the HUD
+and palettes at narrow widths, and keeps the Canvas aspect ratio uniform.
+Keyboard board navigation announces selected tile coordinates and terrain;
+planting, harvesting, crop maturity/failure, low water, gate warnings, pause,
+and results are announced through a dedicated polite live region. Timer urgency
+and low-water states also have text indicators rather than color-only cues.
+
 The campaign registry gives each level an independent grid, water source and
 budget, crop list, score or mixed-harvest objective, timer policy, geometry
 hazards, and difficulty tuning. Obstacles and dry terrain in the grid create
@@ -247,6 +254,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - [x] Start a responsive, HiDPI-aware placeholder Canvas with a RAF loop.
 - [x] Add cleanup-safe resize/page lifecycle handling and viewport fit tests.
 - [x] Add a responsive, state-driven HUD with level/resources/crop counts, wired controls, help, and optional sound effects.
+- [x] Audit desktop, tablet, phone, and landscape layouts; keep controls reachable and add keyboard tile announcements plus explicit low-water/countdown text states.
 - [x] Define documented state, level, tile, crop, irrigation, water, timer, score, and outcome data.
 - [x] Centralize phase transitions and separate fixed-step simulation from rendering.
 - [x] Freeze gameplay while paused; block actions after pause/outcomes and reset cleanly.

@@ -55,13 +55,14 @@ function createHudElements() {
     levelOptions,
     scoreValue: { textContent: "" },
     scoreMeter: createButton(),
-    waterValue: { textContent: "" },
+    waterLabel: { textContent: "" },
+    waterValue: createButton(),
     waterMeter: createButton(),
     waterMetric: createButton(),
     timerMetric: createButton(),
-    timerValue: { textContent: "" },
+    timerValue: createButton(),
     geometryShift: createButton(),
-    cropCount: { textContent: "" },
+    cropCount: createButton(),
     selectedCrop: { textContent: "" },
     selectedTool: { textContent: "" },
     irrigationCost: { textContent: "" },
@@ -107,6 +108,7 @@ test("water balance remains visible in every HUD phase and channel costs are sho
   for (const phase of Object.values(GAME_PHASE)) {
     updateHud({ ...state, phase }, "irrigate", "turnip", "single", elements, false, null);
     assert.equal(elements.waterValue.textContent, "12.3 / 40");
+    assert.equal(elements.waterLabel.textContent, "Water");
     assert.equal(elements.waterMeter.getAttribute("aria-valuenow"), "12.3");
   }
   assert.equal(elements.levelOptions[0].disabled, false);
@@ -170,12 +172,14 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
   assert.equal(elements.scoreValue.textContent, "14 / 30");
   assert.equal(elements.scoreMeter.getAttribute("aria-valuenow"), "14");
   assert.equal(elements.waterValue.textContent, "5.0 / 24");
+  assert.equal(elements.waterLabel.textContent, "Water · LOW");
   assert.equal(elements.levelSelect.value, "better-rows");
   assert.equal(elements.levelSelect.disabled, true);
   assert.match(elements.levelOptions[1].textContent, /Best 34/);
   assert.equal(elements.levelOptions[2].disabled, true);
   assert.equal(elements.timerMetric.hidden, false);
   assert.equal(elements.timerValue.textContent, "00:42");
+  assert.equal(elements.timerValue.getAttribute("aria-label"), "00:42 remaining");
   assert.equal(elements.geometryShift.hidden, false);
   assert.equal(elements.geometryShift.textContent, "Gate · 00:15");
   assert.match(elements.geometryShift.getAttribute("aria-label"), /Center gate shifts in 00:15/);
@@ -228,6 +232,30 @@ test("Level 2 HUD telegraphs the next gate and explains the warning state", () =
   assert.equal(elements.timerMetric.dataset.shiftWarning, "true");
   assert.match(elements.instructions.textContent, /Center gate shifts in 00:03/);
   assert.match(elements.instructions.textContent, /crops stay safe/);
+});
+
+test("low water and urgent countdown have text and accessible status labels", () => {
+  const baseState = createInitialGameState();
+  const elements = createHudElements();
+  const state = {
+    ...baseState,
+    phase: GAME_PHASE.PLAYING,
+    levelIndex: 1,
+    level: CAMPAIGN_LEVELS[1],
+    water: { ...baseState.water, available: 5 },
+    timer: { ...baseState.timer, remainingMs: 8500 },
+  };
+
+  updateHud(state, "plant", "turnip", "single", elements, false, null);
+
+  assert.equal(elements.waterLabel.textContent, "Water · LOW");
+  assert.match(elements.waterValue.getAttribute("aria-label"), /low/);
+  assert.equal(elements.timerValue.textContent, "00:09 !");
+  assert.equal(
+    elements.timerValue.getAttribute("aria-label"),
+    "00:09 remaining, urgent",
+  );
+  assert.equal(elements.cropCount.getAttribute("aria-label"), "0 crops planted, 0 ripe");
 });
 
 test("Level 3 shows its complete crop mix and live harvest counts before play", () => {

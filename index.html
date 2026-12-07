@@ -48,7 +48,7 @@
             ><span></span></div>
           </div>
           <div class="hud-metric">
-            <span class="metric-label">Water</span>
+            <span id="water-label" class="metric-label">Water</span>
             <strong id="water-value" class="metric-value">20.0 / 20</strong>
             <div
               id="water-meter"
@@ -78,9 +78,10 @@
           width="960"
           height="540"
           tabindex="0"
-          role="img"
+          role="application"
           aria-describedby="game-instructions"
           aria-label="Interactive farm board. Use arrow keys to select a tile and Enter to use the selected tool."
+          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter"
         >
           Canvas is not supported by this browser.
         </canvas>
@@ -124,11 +125,12 @@
         <section class="status-copy" aria-label="Game status and selection">
           <div class="status-heading">
             <span class="status-dot" aria-hidden="true"></span>
-            <p id="game-status" role="status" aria-live="polite">Ready to farm.</p>
+            <p id="game-status">Ready to farm.</p>
           </div>
-          <p id="game-instructions" class="game-instructions" role="status" aria-live="polite">
+          <p id="game-instructions" class="game-instructions">
             Plant on open soil, connect channels to the source, then harvest ripe crops.
           </p>
+          <p id="game-announcement" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
           <div class="selection-summary" aria-label="Current selection">
             <span>Crop <strong id="selected-crop">Turnip</strong></span>
             <span>Tool <strong id="selected-tool">Plant</strong></span>

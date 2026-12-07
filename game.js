@@ -47,6 +47,7 @@ const context = canvas?.getContext("2d");
 const elements = {
   status: document.querySelector("#game-status"),
   instructions: document.querySelector("#game-instructions"),
+  announcement: document.querySelector("#game-announcement"),
   levelNumber: document.querySelector("#level-number"),
   levelName: document.querySelector("#level-name"),
   levelObjective: document.querySelector("#level-objective"),
@@ -54,6 +55,7 @@ const elements = {
   levelOptions: [...document.querySelectorAll("#level-select option")],
   scoreValue: document.querySelector("#score-value"),
   scoreMeter: document.querySelector("#score-meter"),
+  waterLabel: document.querySelector("#water-label"),
   waterValue: document.querySelector("#water-value"),
   waterMeter: document.querySelector("#water-meter"),
   waterMetric: document.querySelector("#water-value")?.parentElement,
@@ -141,6 +143,7 @@ let animationFrameId = 0;
 let lastTimestamp = null;
 let accumulator = 0;
 let lastHudSignature = "";
+let lastAnnouncement = "";
 let debugOverlay = false;
 let soundEnabled = false;
 let reducedMotion = reducedMotionPreference.matches;
@@ -149,6 +152,45 @@ const soundAvailable = isSoundAvailable();
 let systemMessage = "";
 let persistenceMessage = storedProgress.error || "";
 let tutorialState = createLevelOneTutorial();
+
+function announceStatus(message) {
+  if (!message || message === lastAnnouncement) {
+    return;
+  }
+  lastAnnouncement = message;
+  elements.announcement.textContent = message;
+}
+
+function describeTileForScreenReader(tile) {
+  const terrainLabels = {
+    soil: "soil",
+    "fertile-soil": "fertile soil",
+    dry: "dry ground",
+    "water-source": "water source",
+    "irrigation-channel": "irrigation channel",
+    boundary: "boundary",
+    obstacle: "obstacle",
+  };
+  const details = [terrainLabels[tile.terrain] || tile.terrain];
+  if (tile.crop !== null) {
+    const crop = CROP_DEFINITIONS[tile.crop.type];
+    const waterStatus = {
+      waiting: "waiting for water",
+      irrigated: "receiving irrigation",
+      "insufficient-water": "water is low, using stored moisture",
+      "stored-moisture": "using stored moisture",
+      mature: "fully grown",
+      withered: "failed from drought",
+    };
+    details.push(`${crop.name}, ${tile.crop.status}, ${waterStatus[tile.crop.waterStatus]}`);
+  }
+  if (tile.irrigation !== null) {
+    details.push(tile.geometryBlocked
+      ? "blocked by the shifting gate"
+      : tile.irrigation.connected ? "connected to water" : "not connected to water");
+  }
+  return `Selected row ${tile.row + 1}, column ${tile.column + 1}: ${details.join(", ")}.`;
+}
 
 function renderTutorial() {
   const isVisible = tutorialState.visible
@@ -252,6 +294,12 @@ function refreshHud() {
     [systemMessage, persistenceMessage].filter(Boolean).join(" "),
   );
   renderTutorial();
+  if (keyboardCursorActive && state.phase === GAME_PHASE.PLAYING) {
+    const cursorTile = state.tiles.find((tile) => tile.id === previewTileId);
+    if (cursorTile !== undefined) {
+      announceStatus(describeTileForScreenReader(cursorTile));
+    }
+  }
 }
 
 function setGameState(nextState, { resetInput = false } = {}) {
@@ -278,6 +326,65 @@ function setGameState(nextState, { resetInput = false } = {}) {
     : null;
   const tutorialCropMatured = tutorialCropBefore?.status !== "mature"
     && tutorialCropAfter?.status === "mature";
+  if (phaseChanged) {
+    const phaseMessages = {
+      [GAME_PHASE.MENU]: "Main menu. Choose an unlocked level, then start the season.",
+      [GAME_PHASE.PLAYING]: levelChanged
+        ? `${nextState.level.name} started. ${nextState.level.objective.description}`
+        : resetInput
+          ? `${nextState.level.name} restarted. ${nextState.level.objective.description}`
+          : state.phase === GAME_PHASE.PAUSED
+            ? "Season resumed."
+            : `${nextState.level.name} started. ${nextState.level.objective.description}`,
+      [GAME_PHASE.PAUSED]: "Season paused. The timer, crops, and geometry are frozen.",
+      [GAME_PHASE.LEVEL_WON]: `Level won. Final score ${nextState.outcome?.score ?? nextState.score}. Results are ready.`,
+      [GAME_PHASE.LEVEL_LOST]: `Level lost. ${nextState.outcome?.reason === "time" ? "The countdown expired." : "The objective could not be completed."} Results are ready.`,
+      [GAME_PHASE.CAMPAIGN_COMPLETE]: "Campaign complete. All levels are finished.",
+    };
+    announceStatus(phaseMessages[nextState.phase]);
+  } else if (levelChanged) {
+    announceStatus(`${nextState.level.name} selected. ${nextState.level.objective.description}`);
+  }
+  const newlyMatured = nextState.tiles.find((tile, index) => (
+    state.tiles[index]?.crop?.status !== "mature"
+    && tile.crop?.status === "mature"
+  ));
+  const newlyWithered = nextState.tiles.find((tile, index) => (
+    state.tiles[index]?.crop?.status !== "withered"
+    && tile.crop?.status === "withered"
+  ));
+  if (newlyMatured !== undefined) {
+    const definition = CROP_DEFINITIONS[newlyMatured.crop.type];
+    announceStatus(`${definition.name} is ripe at row ${newlyMatured.row + 1}, column ${newlyMatured.column + 1}.`);
+  } else if (newlyWithered !== undefined) {
+    const definition = CROP_DEFINITIONS[newlyWithered.crop.type];
+    announceStatus(`${definition.name} withered at row ${newlyWithered.row + 1}, column ${newlyWithered.column + 1}.`);
+  }
+  const shift = state.level.geometryShift;
+  if (
+    shift !== null
+    && state.phase === GAME_PHASE.PLAYING
+    && nextState.phase === GAME_PHASE.PLAYING
+    && shift.intervalMs - state.geometry.elapsedMs > shift.warningMs
+    && shift.intervalMs - nextState.geometry.elapsedMs <= shift.warningMs
+  ) {
+    const nextPhase = shift.phases[(state.geometry.phaseIndex + 1) % shift.phases.length];
+    announceStatus(`${nextPhase.name} gate shifts in ${Math.ceil(shift.warningMs / 1000)} seconds. Move irrigation if needed.`);
+  }
+  const previousWaterRatio = state.water.available / Math.max(1, state.water.capacity);
+  const nextWaterRatio = nextState.water.available / Math.max(1, nextState.water.capacity);
+  if (previousWaterRatio > 0.25 && nextWaterRatio <= 0.25) {
+    announceStatus("Water is low. Check the remaining budget before placing more channels.");
+  }
+  if (
+    state.phase === GAME_PHASE.PLAYING
+    && nextState.phase === GAME_PHASE.PLAYING
+    && state.level.timer.enabled
+    && state.timer.remainingMs > 10000
+    && nextState.timer.remainingMs <= 10000
+  ) {
+    announceStatus("Ten seconds remain.");
+  }
   if (nextState.campaignProgress !== state.campaignProgress) {
     try {
       saveCampaignProgress(nextState.campaignProgress);
@@ -289,6 +396,9 @@ function setGameState(nextState, { resetInput = false } = {}) {
   state = nextState;
   if (levelChanged || resetInput) {
     resetRunInput();
+  }
+  if (resetInput && !phaseChanged && !levelChanged) {
+    announceStatus(`${nextState.level.name} restarted. ${nextState.level.objective.description}`);
   }
   if (levelChanged && !isCropAvailable(selectedCropId, state.level.id)) {
     selectedCropId = DEFAULT_CROP_ID;
@@ -319,6 +429,7 @@ function setGameState(nextState, { resetInput = false } = {}) {
 function resetRunInput() {
   tutorialState = createLevelOneTutorial();
   harvestEffect = null;
+  lastAnnouncement = "";
   selectedTool = "plant";
   irrigationPattern = "single";
   selectedCropId = isCropAvailable(DEFAULT_CROP_ID, state.level.id)
@@ -825,6 +936,21 @@ function performSelectedAction(tileId) {
     previewTileId = null;
   }
   setGameState(nextState);
+  if (planted) {
+    const crop = CROP_DEFINITIONS[nextTile.crop.type];
+    announceStatus(`${crop.name} planted at row ${previousTile.row + 1}, column ${previousTile.column + 1}.`);
+  } else if (irrigated) {
+    announceStatus(nextState.feedback?.message || `Irrigation placed. ${nextState.water.available.toFixed(1)} water remains.`);
+  } else if (removed) {
+    announceStatus("Irrigation channel removed. Setup water is not refunded.");
+  } else if (harvested && previousTile.crop?.status === "mature") {
+    const crop = CROP_DEFINITIONS[previousTile.crop.type];
+    announceStatus(`${crop.name} harvested for ${nextState.score - previousState.score} points.`);
+  } else if (harvested) {
+    announceStatus("Withered crop cleared. No points were earned.");
+  } else if (nextState.feedback?.message) {
+    announceStatus(nextState.feedback.message);
+  }
   if (planted) {
     recordTutorialEvent({
       type: "CROP_PLANTED",

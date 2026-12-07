@@ -172,7 +172,7 @@ function drawWaterSource(context, bounds, timeMs) {
   context.fill();
   context.strokeStyle = PALETTE.waterLight;
   context.lineWidth = 2;
-  const ripple = 8 + (timeMs % 1400) / 1400 * 8;
+  const ripple = 12 + Math.sin(timeMs / 700) * 3;
   context.beginPath();
   context.ellipse(centerX, centerY, ripple, ripple * 0.55, 0, 0, Math.PI * 2);
   context.stroke();
@@ -297,7 +297,7 @@ function drawCrop(context, bounds, definition, growthMs, status, timeMs, reduced
   const withered = status === "withered";
   const growthScale = 0.76 + progress * 0.3;
   const pulse = status === "mature" && !reducedMotion
-    ? 1 + Math.sin(timeMs / 200) * 0.04
+    ? 1 + Math.sin(timeMs / 700) * 0.025
     : 1;
   const radius = stage.radius * growthScale * pulse;
 
@@ -441,7 +441,7 @@ function drawPlacementPreview(context, state, preview, timeMs, reducedMotion) {
     }
     const bounds = getTileBounds(tile, state.level);
     const valid = preview.valid === true;
-    const pulse = reducedMotion ? 0 : 0.04 + Math.sin(timeMs / 150) * 0.025;
+    const pulse = reducedMotion ? 0 : 0.035 + Math.sin(timeMs / 500) * 0.015;
     context.fillStyle = preview.valid === null
       ? "rgb(245 240 215 / 12%)"
       : valid

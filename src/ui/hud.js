@@ -99,11 +99,20 @@ export function updateHud(
   elements.waterMeter.setAttribute("aria-valuemax", String(state.water.capacity));
   elements.waterMeter.setAttribute("aria-valuenow", state.water.available.toFixed(1));
   elements.waterMeter.style.setProperty("--meter-fill", `${waterRatio * 100}%`);
-  elements.timerMetric.hidden = !timerEnabled;
-  elements.timerMetric.dataset.urgent = String(
-    timerEnabled && state.phase === GAME_PHASE.PLAYING && seconds <= 10,
+  const lowWater = waterRatio <= 0.25;
+  elements.waterLabel.textContent = lowWater ? "Water · LOW" : "Water";
+  elements.waterValue.setAttribute(
+    "aria-label",
+    `${state.water.available.toFixed(1)} of ${state.water.capacity} water remaining${lowWater ? ", low" : ""}`,
   );
-  elements.timerValue.textContent = formatTime(seconds);
+  elements.timerMetric.hidden = !timerEnabled;
+  const urgent = timerEnabled && state.phase === GAME_PHASE.PLAYING && seconds <= 10;
+  elements.timerMetric.dataset.urgent = String(urgent);
+  elements.timerValue.textContent = `${formatTime(seconds)}${urgent ? " !" : ""}`;
+  elements.timerValue.setAttribute(
+    "aria-label",
+    `${formatTime(seconds)} remaining${urgent ? ", urgent" : ""}`,
+  );
   elements.geometryShift.hidden = geometryShift === null;
   elements.timerMetric.dataset.shiftWarning = String(shiftWarning);
   if (geometryShift !== null) {
@@ -115,7 +124,11 @@ export function updateHud(
     );
   }
   elements.cropCount.textContent = `${crops.length} planted · ${matureCrops} ripe`;
-  elements.waterMetric.dataset.low = String(waterRatio <= 0.25);
+  elements.cropCount.setAttribute(
+    "aria-label",
+    `${crops.length} crops planted, ${matureCrops} ripe`,
+  );
+  elements.waterMetric.dataset.low = String(lowWater);
   elements.status.textContent = statusByPhase[state.phase];
   elements.instructions.textContent = shiftWarningText || state.feedback?.message || systemMessage || cropStatusMessage || (
     state.phase === GAME_PHASE.PLAYING
