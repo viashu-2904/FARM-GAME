@@ -13,6 +13,12 @@ const TOOL_LABELS = Object.freeze({
   remove: "Remove channel (no water refund)",
 });
 
+function formatTime(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
 export function updateHud(
   state,
   selectedTool,
@@ -22,24 +28,59 @@ export function updateHud(
   debugOverlay,
   irrigationPreview,
   cropStatusMessage = null,
+  soundEnabled = false,
+  soundAvailable = true,
+  systemMessage = "",
 ) {
-  const seconds = Math.ceil(state.timer.remainingMs / 1000);
+  const seconds = Math.max(0, Math.ceil(state.timer.remainingMs / 1000));
   const selectedCrop = selectedCropId === null ? null : getCropDefinition(selectedCropId);
+  const crops = state.tiles.filter((tile) => tile.crop !== null);
+  const matureCrops = crops.filter((tile) => tile.crop.status === "mature").length;
+  const scoreRatio = state.level.targetScore > 0
+    ? Math.max(0, Math.min(1, state.score / state.level.targetScore))
+    : 0;
+  const waterRatio = state.water.capacity > 0
+    ? Math.max(0, Math.min(1, state.water.available / state.water.capacity))
+    : 0;
+  const timerEnabled = state.level.durationMs > 0;
   const statusByPhase = {
-    [GAME_PHASE.MENU]: `${state.level.name}: reach ${state.level.targetScore} points · Seeds ${state.seeds.available}/${state.seeds.capacity}`,
-    [GAME_PHASE.PLAYING]: `Score ${state.score}/${state.level.targetScore} · Seeds ${state.seeds.available}/${state.seeds.capacity} · ${seconds}s`,
-    [GAME_PHASE.PAUSED]: "Paused — the timer, crops, and hazards are frozen.",
-    [GAME_PHASE.LEVEL_WON]: `Harvest secured! Final score: ${state.score}.`,
-    [GAME_PHASE.LEVEL_LOST]: `Time ran out. Score: ${state.score}.`,
+    [GAME_PHASE.MENU]: `Ready to farm · ${state.level.name}`,
+    [GAME_PHASE.PLAYING]: `Season underway · ${state.level.name}`,
+    [GAME_PHASE.PAUSED]: "Paused · the timer, crops, and hazards are frozen.",
+    [GAME_PHASE.LEVEL_WON]: `Level complete · ${state.score} points.`,
+    [GAME_PHASE.LEVEL_LOST]: `Season ended · ${state.score} points.`,
     [GAME_PHASE.CAMPAIGN_COMPLETE]: "All four levels complete. Start again for another season.",
   };
 
-  elements.status.textContent = `${statusByPhase[state.phase]} · Water ${state.water.available.toFixed(1)}/${state.water.capacity}`;
-  elements.instructions.textContent = state.feedback?.message || cropStatusMessage || (
+  elements.levelNumber.textContent = `${String(state.levelIndex + 1).padStart(2, "0")} / ${String(CAMPAIGN_LEVELS.length).padStart(2, "0")}`;
+  elements.levelName.textContent = state.level.name;
+  elements.levelObjective.textContent = `${state.level.description} Goal: ${state.level.targetScore} points.`;
+  elements.scoreValue.textContent = `${state.score} / ${state.level.targetScore}`;
+  elements.scoreMeter.setAttribute("aria-valuemax", String(state.level.targetScore));
+  elements.scoreMeter.setAttribute(
+    "aria-valuenow",
+    String(Math.max(0, Math.min(state.level.targetScore, state.score))),
+  );
+  elements.scoreMeter.style.setProperty("--meter-fill", `${scoreRatio * 100}%`);
+  elements.waterValue.textContent = `${state.water.available.toFixed(1)} / ${state.water.capacity}`;
+  elements.waterMeter.setAttribute("aria-valuemax", String(state.water.capacity));
+  elements.waterMeter.setAttribute("aria-valuenow", state.water.available.toFixed(1));
+  elements.waterMeter.style.setProperty("--meter-fill", `${waterRatio * 100}%`);
+  elements.timerMetric.hidden = !timerEnabled;
+  elements.timerMetric.dataset.urgent = String(
+    state.phase === GAME_PHASE.PLAYING && seconds <= 10,
+  );
+  elements.timerValue.textContent = formatTime(seconds);
+  elements.cropCount.textContent = `${crops.length} planted · ${matureCrops} ripe`;
+  elements.waterMetric.dataset.low = String(waterRatio <= 0.25);
+  elements.status.textContent = statusByPhase[state.phase];
+  elements.instructions.textContent = state.feedback?.message || systemMessage || cropStatusMessage || (
     state.phase === GAME_PHASE.PLAYING
-      ? `${selectedCrop ? `${selectedCrop.name} selected · ` : "No crop selected · "}${TOOL_LABELS[selectedTool]}. Click/tap a tile; focus the board and use arrows + Enter. Esc deselects; P pauses, D toggles debug.`
+      ? "Click or tap a tile to use the selected tool. Focus the board for arrow keys and Enter."
       : "Plant crops on soil, route channels from the water source, then harvest ripe crops."
   );
+  elements.selectedCrop.textContent = selectedCrop?.name || "None";
+  elements.selectedTool.textContent = TOOL_LABELS[selectedTool] || "None";
 
   elements.primary.hidden = state.phase === GAME_PHASE.PLAYING;
   elements.primary.textContent = ({
@@ -54,6 +95,14 @@ export function updateHud(
   elements.restart.hidden = state.phase === GAME_PHASE.MENU;
   elements.debug.textContent = `Debug: ${debugOverlay ? "On" : "Off"}`;
   elements.debug.setAttribute("aria-pressed", String(debugOverlay));
+  elements.sound.disabled = !soundAvailable;
+  elements.sound.textContent = soundAvailable
+    ? `Sound ${soundEnabled ? "on" : "off"}`
+    : "Sound unavailable";
+  elements.sound.setAttribute("aria-label", soundAvailable
+    ? `Turn sound ${soundEnabled ? "off" : "on"}`
+    : "Sound is unavailable in this browser.");
+  elements.sound.setAttribute("aria-pressed", String(soundEnabled));
 
   for (const button of elements.tools) {
     button.disabled = state.phase !== GAME_PHASE.PLAYING;

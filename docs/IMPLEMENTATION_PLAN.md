@@ -35,14 +35,20 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/rendering/canvas-renderer.js` | Read-only Canvas rendering from current game state |
 | `src/rendering/fit-canvas.js` | Uniform viewport fit calculation |
 | `src/input/controls.js` | Screen/grid conversion, pointer-to-tile mapping, and tool action creation |
-| `src/ui/hud.js` | Status text, tool states, and phase-dependent controls |
-| `src/audio/audio.js` | Future boundary for sound effects/music |
+| `src/ui/hud.js` | State-driven level, resource, crop, selection, and control displays |
+| `src/audio/audio.js` | User-enabled synthesized action cues via the Web Audio API |
 | `src/persistence/save-store.js` | Future boundary for versioned progress/settings |
 
 Simulation is independent of Canvas, DOM, input, and browser storage. The
 50ms fixed step is fed by a bounded animation-frame accumulator. Only the
 `PLAYING` phase advances simulation; pause and terminal phases reject gameplay
 actions. The Canvas renderer receives state but never changes it.
+
+The HUD keeps the level objective, score progress, water, timer, crop counts,
+and current crop/tool selection visible around the board. Crop and tool buttons,
+pause/resume, restart, sound, and the field guide are wired to game actions.
+The sound toggle opts into short synthesized effects; the help dialog documents
+mouse, touch, keyboard, irrigation, and crop rules.
 
 The board data supports soil, fertile soil, dry ground, water sources,
 irrigation channels, boundaries, and obstacles. Crop and channel placement use
@@ -139,6 +145,7 @@ campaign pair.
 - [x] Establish a no-dependency vanilla browser entry point and `npm run dev`.
 - [x] Start a responsive, HiDPI-aware placeholder Canvas with a RAF loop.
 - [x] Add cleanup-safe resize/page lifecycle handling and viewport fit tests.
+- [x] Add a responsive, state-driven HUD with level/resources/crop counts, wired controls, help, and optional sound effects.
 - [x] Define documented state, level, tile, crop, irrigation, water, timer, score, and outcome data.
 - [x] Centralize phase transitions and separate fixed-step simulation from rendering.
 - [x] Freeze gameplay while paused; block actions after pause/outcomes and reset cleanly.

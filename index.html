@@ -11,12 +11,56 @@
   <body>
     <main class="game-shell" aria-labelledby="game-title">
       <header class="game-header">
-        <div>
+        <div class="brand">
           <p class="eyebrow">Strategy G0089</p>
           <h1 id="game-title">Farm Tactician</h1>
         </div>
-        <p class="season-label">A thoughtful season starts here</p>
+        <p class="season-label">Plan well. Grow patiently. Harvest wisely.</p>
       </header>
+
+      <section class="hud-panel" aria-label="Season overview">
+        <div class="level-card">
+          <p class="level-kicker">LEVEL <span id="level-number">01 / 04</span></p>
+          <h2 id="level-name">First Furrow</h2>
+          <p id="level-objective" class="level-objective">Learn to plant, irrigate, and harvest.</p>
+        </div>
+        <div class="hud-metrics">
+          <div class="hud-metric">
+            <span class="metric-label">Score</span>
+            <strong id="score-value" class="metric-value">0 / 20</strong>
+            <div
+              id="score-meter"
+              class="meter-track"
+              role="progressbar"
+              aria-label="Score toward level goal"
+              aria-valuemin="0"
+              aria-valuemax="20"
+              aria-valuenow="0"
+            ><span></span></div>
+          </div>
+          <div class="hud-metric">
+            <span class="metric-label">Water</span>
+            <strong id="water-value" class="metric-value">20.0 / 20</strong>
+            <div
+              id="water-meter"
+              class="meter-track water-meter"
+              role="meter"
+              aria-label="Water remaining"
+              aria-valuemin="0"
+              aria-valuemax="20"
+              aria-valuenow="20"
+            ><span></span></div>
+          </div>
+          <div id="timer-metric" class="hud-metric">
+            <span class="metric-label">Time left</span>
+            <strong id="timer-value" class="metric-value">01:00</strong>
+          </div>
+          <div class="hud-metric crop-metric">
+            <span class="metric-label">Crops</span>
+            <strong id="crop-count" class="metric-value">0 planted · 0 ripe</strong>
+          </div>
+        </div>
+      </section>
 
       <section class="game-stage" aria-label="Game board">
         <canvas
@@ -32,16 +76,22 @@
         </canvas>
       </section>
 
-      <footer class="game-status">
-        <div class="status-copy">
-          <p id="game-status" role="status" aria-live="polite">
-            First Furrow: plant, irrigate, and harvest to reach 20 points.
-          </p>
+      <footer class="game-footer">
+        <section class="status-copy" aria-label="Game status and selection">
+          <div class="status-heading">
+            <span class="status-dot" aria-hidden="true"></span>
+            <p id="game-status" role="status" aria-live="polite">Ready to farm.</p>
+          </div>
           <p id="game-instructions" class="game-instructions" role="status" aria-live="polite">
-            Plant crops on soil, route channels from the water source, then harvest ripe crops.
+            Plant on open soil, connect channels to the source, then harvest ripe crops.
           </p>
-        </div>
-        <div class="game-controls">
+          <div class="selection-summary" aria-label="Current selection">
+            <span>Crop <strong id="selected-crop">Turnip</strong></span>
+            <span>Tool <strong id="selected-tool">Plant</strong></span>
+          </div>
+        </section>
+
+        <section class="control-stack" aria-label="Farm controls">
           <div class="crop-palette" role="group" aria-label="Choose a crop">
             <button type="button" data-crop="turnip" aria-pressed="true">
               <span class="crop-swatch" aria-hidden="true"></span>
@@ -56,6 +106,7 @@
               <span class="crop-copy"><span class="crop-name">Melon</span><small class="crop-details"></small></span>
             </button>
           </div>
+
           <div class="tool-controls" role="group" aria-label="Plot actions">
             <button type="button" data-tool="plant" aria-pressed="true" disabled>1 · Plant</button>
             <button type="button" data-tool="irrigate" aria-pressed="false" disabled>
@@ -75,6 +126,7 @@
               <small class="tool-cost">No refund</small>
             </button>
           </div>
+
           <div
             id="irrigation-pattern-controls"
             class="irrigation-pattern-controls"
@@ -90,14 +142,47 @@
               Orthogonal flow waters crops beside connected channels; blocked or occupied tiles stop routes.
             </small>
           </div>
+
           <div class="system-controls">
             <button id="primary-control" type="button">Start level</button>
             <button id="pause-control" type="button" disabled>Pause</button>
             <button id="restart-control" type="button" hidden>Restart</button>
-            <button id="debug-control" type="button" aria-pressed="false">Debug: Off</button>
+            <button id="sound-control" type="button" aria-pressed="false">Sound off</button>
+            <button id="help-control" type="button" aria-haspopup="dialog">Help</button>
+            <button id="debug-control" type="button" aria-pressed="false">Debug off</button>
+          </div>
+        </section>
+      </footer>
+
+      <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+        <div class="help-content">
+          <header class="help-header">
+            <div>
+              <p class="eyebrow">FIELD GUIDE</p>
+              <h2 id="help-title">A good season starts with a plan</h2>
+            </div>
+            <button id="help-close" type="button" aria-label="Close field guide">Close</button>
+          </header>
+          <div class="help-grid">
+            <section>
+              <h3>Grow and harvest</h3>
+              <p>Choose a crop, then click open soil to plant. Hover a crop to see its stage and water status. Click a ripe crop or choose Harvest to collect its points.</p>
+            </section>
+            <section>
+              <h3>Route water</h3>
+              <p>Choose Channel, then Single tile or Route. Channels connect orthogonally to the source; crops beside connected channels receive irrigation. Setup and upkeep costs come from your water budget.</p>
+            </section>
+            <section>
+              <h3>Controls</h3>
+              <p>Click or tap a tile to use the selected tool. Focus the board and use arrow keys plus Enter. Keys 1–4 select tools, P pauses, D toggles diagnostics, and Escape clears the crop selection.</p>
+            </section>
+            <section>
+              <h3>Protect your crop</h3>
+              <p>Crops can use stored moisture briefly, but drought eventually withers them. Adequate irrigation relieves drought stress. Harvested crops clear their plot; withered crops can be cleared without earning points.</p>
+            </section>
           </div>
         </div>
-      </footer>
+      </dialog>
     </main>
   </body>
 </html>

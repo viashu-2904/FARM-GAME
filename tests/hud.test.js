@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CAMPAIGN_LEVELS } from "../src/levels/campaign.js";
 import { CROP_DEFINITIONS } from "../src/levels/crops.js";
 import { createInitialGameState, GAME_PHASE } from "../src/state/game-state.js";
 import { updateHud } from "../src/ui/hud.js";
@@ -12,6 +13,7 @@ function createButton(dataset = {}, children = {}) {
     hidden: false,
     textContent: "",
     title: "",
+    style: { setProperty() {} },
     setAttribute(name, value) {
       attributes.set(name, value);
     },
@@ -39,6 +41,19 @@ function createHudElements() {
   return {
     status: { textContent: "" },
     instructions: { textContent: "" },
+    levelNumber: { textContent: "" },
+    levelName: { textContent: "" },
+    levelObjective: { textContent: "" },
+    scoreValue: { textContent: "" },
+    scoreMeter: createButton(),
+    waterValue: { textContent: "" },
+    waterMeter: createButton(),
+    waterMetric: createButton(),
+    timerMetric: createButton(),
+    timerValue: { textContent: "" },
+    cropCount: { textContent: "" },
+    selectedCrop: { textContent: "" },
+    selectedTool: { textContent: "" },
     irrigationCost: { textContent: "" },
     irrigationPreview: { textContent: "" },
     irrigationPatterns: {
@@ -49,6 +64,7 @@ function createHudElements() {
     primary: createButton(),
     pause: createButton(),
     restart: createButton(),
+    sound: createButton(),
     debug: createButton(),
     tools: ["plant", "irrigate", "harvest", "remove"].map((tool) => createButton({ tool })),
     crops,
@@ -65,7 +81,8 @@ test("water balance remains visible in every HUD phase and channel costs are sho
 
   for (const phase of Object.values(GAME_PHASE)) {
     updateHud({ ...state, phase }, "irrigate", "turnip", "single", elements, false, null);
-    assert.match(elements.status.textContent, /Water 12\.3\/20$/);
+    assert.equal(elements.waterValue.textContent, "12.3 / 20");
+    assert.equal(elements.waterMeter.getAttribute("aria-valuenow"), "12.3");
   }
 
   updateHud(
@@ -83,4 +100,64 @@ test("water balance remains visible in every HUD phase and channel costs are sho
   assert.equal(elements.irrigationPatterns.hidden, false);
   assert.equal(elements.irrigationPatternButtons[1].getAttribute("aria-pressed"), "true");
   assert.equal(elements.irrigationPreview.textContent, "Route: 2 channel tiles · 4.0 water.");
+});
+
+test("level, crop, score, timer, selection, and sound indicators follow game state", () => {
+  const baseState = createInitialGameState();
+  const elements = createHudElements();
+  const tiles = baseState.tiles.map((tile, index) => (
+    index < 3
+      ? {
+        ...tile,
+        crop: {
+          type: "turnip",
+          growthMs: index === 2 ? 3000 : 500,
+          droughtMs: 0,
+          status: index === 2 ? "mature" : "growing",
+          waterStatus: "irrigated",
+        },
+      }
+      : tile
+  ));
+  const state = {
+    ...baseState,
+    phase: GAME_PHASE.PLAYING,
+    levelIndex: 1,
+    level: CAMPAIGN_LEVELS[1],
+    tiles,
+    score: 14,
+    timer: { ...baseState.timer, remainingMs: 42000 },
+    water: { ...baseState.water, available: 5 },
+  };
+
+  updateHud(state, "harvest", "bean", "single", elements, false, null, null, true, true);
+
+  assert.equal(elements.levelNumber.textContent, "02 / 04");
+  assert.equal(elements.levelName.textContent, "Better Rows");
+  assert.match(elements.levelObjective.textContent, /Goal: 30 points/);
+  assert.equal(elements.scoreValue.textContent, "14 / 30");
+  assert.equal(elements.scoreMeter.getAttribute("aria-valuenow"), "14");
+  assert.equal(elements.waterValue.textContent, "5.0 / 20");
+  assert.equal(elements.timerMetric.hidden, false);
+  assert.equal(elements.timerValue.textContent, "00:42");
+  assert.equal(elements.cropCount.textContent, "3 planted · 1 ripe");
+  assert.equal(elements.selectedCrop.textContent, "Bean");
+  assert.equal(elements.selectedTool.textContent, "Harvest");
+  assert.equal(elements.sound.textContent, "Sound on");
+  assert.equal(elements.sound.getAttribute("aria-pressed"), "true");
+  assert.equal(elements.sound.disabled, false);
+
+  updateHud(state, "harvest", "bean", "single", elements, false, null, null, false, false);
+  assert.equal(elements.sound.disabled, true);
+  assert.equal(elements.sound.textContent, "Sound unavailable");
+  updateHud(
+    { ...state, level: { ...state.level, durationMs: 0 } },
+    "harvest",
+    "bean",
+    "single",
+    elements,
+    false,
+    null,
+  );
+  assert.equal(elements.timerMetric.hidden, true);
 });

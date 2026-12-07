@@ -16,6 +16,11 @@ import {
 } from "./src/levels/crops.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "./src/state/game-state.js";
 import { updateHud } from "./src/ui/hud.js";
+import {
+  isSoundAvailable,
+  playSound,
+  setSoundEnabled,
+} from "./src/audio/audio.js";
 
 const FIXED_STEP_MS = 50;
 const MAX_FRAME_DELTA_MS = 250;
@@ -25,10 +30,27 @@ const context = canvas?.getContext("2d");
 const elements = {
   status: document.querySelector("#game-status"),
   instructions: document.querySelector("#game-instructions"),
+  levelNumber: document.querySelector("#level-number"),
+  levelName: document.querySelector("#level-name"),
+  levelObjective: document.querySelector("#level-objective"),
+  scoreValue: document.querySelector("#score-value"),
+  scoreMeter: document.querySelector("#score-meter"),
+  waterValue: document.querySelector("#water-value"),
+  waterMeter: document.querySelector("#water-meter"),
+  waterMetric: document.querySelector("#water-value")?.parentElement,
+  timerMetric: document.querySelector("#timer-metric"),
+  timerValue: document.querySelector("#timer-value"),
+  cropCount: document.querySelector("#crop-count"),
+  selectedCrop: document.querySelector("#selected-crop"),
+  selectedTool: document.querySelector("#selected-tool"),
   irrigationCost: document.querySelector("#irrigation-cost"),
   primary: document.querySelector("#primary-control"),
   pause: document.querySelector("#pause-control"),
   restart: document.querySelector("#restart-control"),
+  sound: document.querySelector("#sound-control"),
+  help: document.querySelector("#help-control"),
+  helpDialog: document.querySelector("#help-dialog"),
+  helpClose: document.querySelector("#help-close"),
   debug: document.querySelector("#debug-control"),
   tools: [...document.querySelectorAll("[data-tool]")],
   irrigationPatterns: document.querySelector("#irrigation-pattern-controls"),
@@ -68,6 +90,9 @@ let lastTimestamp = null;
 let accumulator = 0;
 let lastHudSignature = "";
 let debugOverlay = false;
+let soundEnabled = false;
+const soundAvailable = isSoundAvailable();
+let systemMessage = "";
 
 function refreshHud() {
   const placementPreview = getPlacementPreview();
@@ -77,6 +102,8 @@ function refreshHud() {
   const cropStatusMessage = previewTile?.crop
     ? getCropStatusMessage(state, previewTile)
     : null;
+  const plantedCount = state.tiles.filter((tile) => tile.crop !== null).length;
+  const matureCount = state.tiles.filter((tile) => tile.crop?.status === "mature").length;
   const signature = [
     state.phase,
     state.levelIndex,
@@ -93,6 +120,10 @@ function refreshHud() {
     placementPreview?.tileIds?.join(",") || "",
     placementPreview?.message || "",
     cropStatusMessage || "",
+    plantedCount,
+    matureCount,
+    soundEnabled,
+    systemMessage,
   ].join("|");
   if (signature === lastHudSignature) {
     return;
@@ -108,6 +139,9 @@ function refreshHud() {
     debugOverlay,
     selectedTool === "irrigate" ? placementPreview : null,
     cropStatusMessage,
+    soundEnabled,
+    soundAvailable,
+    systemMessage,
   );
 }
 
@@ -232,6 +266,9 @@ function handlePrimaryControl(event) {
   const type = eventByPhase[state.phase];
   if (type) {
     setGameState(transitionGameState(state, { type }));
+    if (soundEnabled) {
+      playSound("confirm");
+    }
     if (startingLevel && event.detail === 0) {
       canvas.focus({ preventScroll: true });
     }
@@ -295,6 +332,9 @@ function handleCropSelection(cropId) {
     return;
   }
   selectedCropId = selectedCropId === cropId ? null : cropId;
+  if (soundEnabled) {
+    playSound("select");
+  }
   if (selectedCropId !== null) {
     selectedTool = "plant";
     if (state.phase === GAME_PHASE.PLAYING && previewTileId === null) {
@@ -333,6 +373,22 @@ function performSelectedAction(tileId) {
   const harvested = action.type === "HARVEST"
     && previousTile?.crop !== null
     && nextTile?.crop === null;
+  if (soundEnabled) {
+    const soundName = planted
+      ? "plant"
+      : irrigated
+        ? "irrigate"
+        : removed
+          ? "remove"
+          : harvested
+            ? "harvest"
+            : nextState.feedback !== previousState.feedback
+              ? "error"
+              : null;
+    if (soundName !== null) {
+      playSound(soundName);
+    }
+  }
   if (planted || irrigated || removed || harvested) {
     previewTileId = null;
   }
@@ -408,9 +464,13 @@ function handleKeyDown(event) {
 
   if (key === "p" && [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase)) {
     event.preventDefault();
+    const type = state.phase === GAME_PHASE.PLAYING ? "PAUSE" : "RESUME";
     setGameState(transitionGameState(state, {
-      type: state.phase === GAME_PHASE.PLAYING ? "PAUSE" : "RESUME",
+      type,
     }));
+    if (soundEnabled) {
+      playSound(type === "PAUSE" ? "pause" : "resume");
+    }
     return;
   }
 
@@ -433,9 +493,42 @@ elements.primary.addEventListener("click", handlePrimaryControl, {
 elements.pause.addEventListener("click", () => {
   const type = state.phase === GAME_PHASE.PAUSED ? "RESUME" : "PAUSE";
   setGameState(transitionGameState(state, { type }));
+  if (soundEnabled) {
+    playSound(type === "PAUSE" ? "pause" : "resume");
+  }
 }, { signal: eventController.signal });
 elements.restart.addEventListener("click", () => {
   setGameState(transitionGameState(state, { type: "RESTART" }));
+  if (soundEnabled) {
+    playSound("confirm");
+  }
+}, { signal: eventController.signal });
+elements.sound.addEventListener("click", async () => {
+  try {
+    soundEnabled = await setSoundEnabled(!soundEnabled);
+    systemMessage = "";
+    refreshHud();
+    if (soundEnabled) {
+      playSound("confirm");
+    }
+  } catch (error) {
+    soundEnabled = false;
+    systemMessage = `Sound could not be enabled: ${error.message}`;
+    refreshHud();
+  }
+}, { signal: eventController.signal });
+elements.help.addEventListener("click", () => {
+  if (!elements.helpDialog.open) {
+    elements.helpDialog.showModal();
+  }
+}, { signal: eventController.signal });
+elements.helpClose.addEventListener("click", () => {
+  elements.helpDialog.close();
+}, { signal: eventController.signal });
+elements.helpDialog.addEventListener("click", (event) => {
+  if (event.target === elements.helpDialog) {
+    elements.helpDialog.close();
+  }
 }, { signal: eventController.signal });
 elements.debug.addEventListener("click", () => {
   debugOverlay = !debugOverlay;
