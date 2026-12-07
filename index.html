@@ -9,10 +9,33 @@
     <script type="module" src="./game.js"></script>
   </head>
   <body>
-    <main>
-      <canvas id="game-canvas" aria-label="Farm Tactician game scene">
-        Canvas is not supported by this browser.
-      </canvas>
+    <main class="game-shell" aria-labelledby="game-title">
+      <header class="game-header">
+        <div>
+          <p class="eyebrow">Strategy G0089</p>
+          <h1 id="game-title">Farm Tactician</h1>
+        </div>
+        <p class="season-label">A thoughtful season starts here</p>
+      </header>
+
+      <section class="game-stage" aria-label="Game board">
+        <canvas
+          id="game-canvas"
+          width="960"
+          height="540"
+          role="img"
+          aria-label="A preview field of empty farm plots"
+        >
+          Canvas is not supported by this browser.
+        </canvas>
+      </section>
+
+      <footer class="game-status">
+        <p id="game-status" role="status" aria-live="polite">
+          Scene preview — gameplay is not implemented yet.
+        </p>
+        <p class="game-instructions">The farm board and controls will appear here.</p>
+      </footer>
     </main>
   </body>
 </html>
