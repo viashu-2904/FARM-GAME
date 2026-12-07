@@ -17,14 +17,14 @@ export function updateHud(state, selectedTool, selectedCropId, elements, debugOv
   const selectedCrop = selectedCropId === null ? null : getCropDefinition(selectedCropId);
   const statusByPhase = {
     [GAME_PHASE.MENU]: `${state.level.name}: reach ${state.level.targetScore} points · Seeds ${state.seeds.available}/${state.seeds.capacity}`,
-    [GAME_PHASE.PLAYING]: `Score ${state.score}/${state.level.targetScore} · Seeds ${state.seeds.available}/${state.seeds.capacity} · Water ${state.water.available.toFixed(1)}/${state.water.capacity} · ${seconds}s`,
+    [GAME_PHASE.PLAYING]: `Score ${state.score}/${state.level.targetScore} · Seeds ${state.seeds.available}/${state.seeds.capacity} · ${seconds}s`,
     [GAME_PHASE.PAUSED]: "Paused — the timer, crops, and hazards are frozen.",
     [GAME_PHASE.LEVEL_WON]: `Harvest secured! Final score: ${state.score}.`,
     [GAME_PHASE.LEVEL_LOST]: `Time ran out. Score: ${state.score}.`,
     [GAME_PHASE.CAMPAIGN_COMPLETE]: "All four levels complete. Start again for another season.",
   };
 
-  elements.status.textContent = statusByPhase[state.phase];
+  elements.status.textContent = `${statusByPhase[state.phase]} · Water ${state.water.available.toFixed(1)}/${state.water.capacity}`;
   elements.instructions.textContent = state.feedback?.message || (
     state.phase === GAME_PHASE.PLAYING
       ? `${selectedCrop ? `${selectedCrop.name} selected · ` : "No crop selected · "}${TOOL_LABELS[selectedTool]}. Click/tap a tile; focus the board and use arrows + Enter. Esc deselects; P pauses, D toggles debug.`
@@ -49,6 +49,15 @@ export function updateHud(state, selectedTool, selectedCropId, elements, debugOv
     button.disabled = state.phase !== GAME_PHASE.PLAYING;
     button.setAttribute("aria-pressed", String(button.dataset.tool === selectedTool));
   }
+  const irrigationButton = elements.tools.find((button) => button.dataset.tool === "irrigate");
+  const setupCost = state.level.irrigation.setupCost;
+  const upkeep = state.level.irrigation.waterPerSecond;
+  elements.irrigationCost.textContent = `${setupCost} water · ${upkeep}/s upkeep`;
+  irrigationButton.setAttribute(
+    "aria-label",
+    `Irrigation channel, shortcut 2. Costs ${setupCost} water to place; each connected channel uses ${upkeep} water per second.`,
+  );
+  irrigationButton.title = irrigationButton.getAttribute("aria-label");
 
   const cropSelectionEnabled = [GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase);
   for (const button of elements.crops) {

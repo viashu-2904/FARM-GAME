@@ -58,7 +58,10 @@
           </div>
           <div class="tool-controls" role="group" aria-label="Plot actions">
             <button type="button" data-tool="plant" aria-pressed="true" disabled>1 · Plant</button>
-            <button type="button" data-tool="irrigate" aria-pressed="false" disabled>2 · Channel</button>
+            <button type="button" data-tool="irrigate" aria-pressed="false" disabled>
+              <span>2 · Channel</span>
+              <small id="irrigation-cost" class="tool-cost"></small>
+            </button>
             <button type="button" data-tool="harvest" aria-pressed="false" disabled>3 · Harvest</button>
           </div>
           <div class="system-controls">

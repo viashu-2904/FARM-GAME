@@ -45,6 +45,23 @@ export function getCropPlacementError(state, tile, cropId) {
   return null;
 }
 
+export function getIrrigationPlacementError(state, tile) {
+  if (tile === null || tile === undefined) {
+    return "That point is outside the farm grid.";
+  }
+  if (tile.crop !== null || tile.irrigation !== null) {
+    return "Irrigation channels need an empty tile.";
+  }
+  if (!canPlaceIrrigationChannel(tile)) {
+    return `Channels cannot be placed on ${tile.terrain} terrain.`;
+  }
+  const cost = state.level.irrigation.setupCost;
+  if (state.water.available < cost) {
+    return `Not enough water to place a channel. Need ${cost.toFixed(1)} water; ${state.water.available.toFixed(1)} available.`;
+  }
+  return null;
+}
+
 /**
  * Apply one player command. Commands outside PLAYING, on invalid tiles, or
  * against unmet tile requirements are ignored without changing the state.
@@ -98,22 +115,11 @@ export function applyPlayerAction(state, action) {
   }
 
   if (action.type === "IRRIGATE") {
-    if (tile.crop !== null || tile.irrigation !== null) {
+    const placementError = getIrrigationPlacementError(state, tile);
+    if (placementError !== null) {
       return transitionGameState(state, {
         type: "FEEDBACK",
-        message: "Irrigation channels need an empty tile.",
-      });
-    }
-    if (!canPlaceIrrigationChannel(tile)) {
-      return transitionGameState(state, {
-        type: "FEEDBACK",
-        message: `Channels cannot be placed on ${tile.terrain} terrain.`,
-      });
-    }
-    if (state.water.available < state.level.irrigation.setupCost) {
-      return transitionGameState(state, {
-        type: "FEEDBACK",
-        message: "Not enough water to build an irrigation channel.",
+        message: placementError,
       });
     }
 

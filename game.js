@@ -6,6 +6,7 @@ import {
   advanceSimulation,
   applyPlayerAction,
   getCropPlacementError,
+  getIrrigationPlacementError,
 } from "./src/simulation/rules.js";
 import {
   CROP_DEFINITIONS,
@@ -23,6 +24,7 @@ const context = canvas?.getContext("2d");
 const elements = {
   status: document.querySelector("#game-status"),
   instructions: document.querySelector("#game-instructions"),
+  irrigationCost: document.querySelector("#irrigation-cost"),
   primary: document.querySelector("#primary-control"),
   pause: document.querySelector("#pause-control"),
   restart: document.querySelector("#restart-control"),
@@ -35,6 +37,7 @@ if (
   !canvas
   || !context
   || Object.values(elements).some((element) => element === null)
+  || !elements.tools.some((button) => button.dataset.tool === "irrigate")
   || elements.crops.length !== Object.keys(CROP_DEFINITIONS).length
   || elements.crops.some((button) => (
     !button.querySelector(".crop-name")
@@ -116,10 +119,15 @@ function getPlacementPreview() {
     return null;
   }
   const cropId = selectedTool === "plant" ? selectedCropId : null;
+  const valid = cropId !== null
+    ? getCropPlacementError(state, tile, cropId) === null
+    : selectedTool === "irrigate"
+      ? getIrrigationPlacementError(state, tile) === null
+      : null;
   return {
     tileId: previewTileId,
     cropId,
-    valid: cropId === null ? null : getCropPlacementError(state, tile, cropId) === null,
+    valid,
     keyboard: keyboardCursorActive,
   };
 }

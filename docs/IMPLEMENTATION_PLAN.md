@@ -62,6 +62,13 @@ Mouse/touch selects and plants crops; keyboard users can select palette buttons,
 focus the board, move with arrows, and plant with **Enter**. **Escape** clears
 the selected crop.
 
+Each level has a finite water budget and capacity. Placing an irrigation
+channel spends its displayed setup cost once; each connected channel then uses
+water per second, irrigated crop growth spends its displayed per-cycle amount
+in proportion to progress, and periodic hazards apply their configured loss.
+Water never drops below zero, unaffordable channel placement is rejected, and
+the HUD shows available/maximum water in every game phase.
+
 ## Four-level campaign mapping
 
 The original Level 1 and Level 2 briefs were not present in the starting
@@ -117,6 +124,7 @@ campaign pair.
 - [x] Model terrain, validate crop/channel placement, and block routes at obstacles.
 - [x] Share grid/screen conversions and enable tile placement diagnostics.
 - [x] Add data-driven crop profiles, seed-cost selection, placement preview, and keyboard planting.
+- [x] Add finite water accounting for channel setup/upkeep, crop growth, and hazards; show costs and available/capacity water.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.
