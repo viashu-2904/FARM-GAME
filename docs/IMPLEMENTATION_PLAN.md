@@ -79,6 +79,17 @@ season starts with 36 water and asks for 45 harvest points. A planned
 melon/bean/turnip harvest can win before the first water levy. Pausing freezes
 both the season timer and gate schedule.
 
+Water's Edge introduces a required mixed harvest: one Turnip, one Bean, and
+one Melon for 52 points. The objective and live crop counts are visible before
+the season starts. Six starting seeds exactly cover that mix; a Turnip-only
+harvest cannot reach the score goal. A stone ridge splits the beds, with a
+five-channel north route costing 12.5 setup water and a six-channel south route
+costing 15. Both routes can complete the objective with the 32-water budget;
+the longer path leaves less room for delays and the one-water levy every 20
+seconds. The starting channel irrigates only one empty plot, so extending the
+network is required to meet the mixed objective. There is no countdown, so the
+challenge is water and route planning rather than reflexes.
+
 Pointer input uses primary `pointerdown` events, with touch's default follow-up
 behavior prevented; it does not register parallel click/touch handlers. With
 the board or page focused, **1–4** select tools, **5–7** select crops,
@@ -138,15 +149,14 @@ total water cost.
 ## Four-level campaign mapping
 
 The original Level 1 and Level 2 source briefs were not present in the starting
-workspace. The current Level 2 request now defines the shifting-gate challenge;
-the remaining campaign mapping is still provisional until the original briefs
-are available.
+workspace. The supplied Level 2 and Level 3 requests define their challenges;
+the Level 4 mapping remains provisional until its original brief is available.
 
 | Campaign level | Brief source | Provisional role |
 | --- | --- | --- |
 | 1 — First Furrow | Original Level 1 | Onboard the player to the core farm loop and a simple harvest goal. |
 | 2 — Better Rows | Current Level 2 request | Add a telegraphed shifting gate and countdown to the crop/irrigation loop. |
-| 3 — Water's Edge | Original Level 2 | Introduce the second brief's distinct mechanic or constraint. |
+| 3 — Water's Edge | Current Level 3 request | Require a three-crop harvest and a deliberate choice between a shorter and longer water route. |
 | 4 — Final Harvest | Original Level 2 | Combine that brief's mechanics in a higher-pressure finale. |
 
 ## 25-phase delivery sequence
@@ -165,7 +175,7 @@ are available.
 12. Implement crop growth, harvest, and resource accounting.
 13. Implement the Level 1 objective and completion/retry flow.
 14. Implement Level 2's supplied shifting-geometry and countdown requirements.
-15. Implement the Level 3 objective using its confirmed original brief.
+15. Implement Level 3's supplied mixed-crop objective and route trade-offs.
 16. Implement the Level 4 finale and campaign completion flow.
 17. Add tuning data and validate difficulty/progression across the campaign.
 18. Add persistence for supported progress and player settings.
@@ -197,6 +207,7 @@ are available.
 - [x] Define four distinct level configurations, gate level selection by wins, support replay, and persist best scores.
 - [x] Implement the Level 1 tutorial with event-driven steps, a dismiss/replay overlay, no timer or water-loss hazard, and a first-attempt harvest objective.
 - [x] Implement Level 2's telegraphed shifting gate, countdown, pause freeze, connection updates, and balanced win path.
+- [x] Implement Level 3's required Turnip/Bean/Melon harvest and two viable ridge-crossing water routes.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm the original Level 1 brief and compare the Level 2 request with its source brief when available.
@@ -207,12 +218,11 @@ are available.
 - Strategy G0089 is a single-screen, browser-based Canvas game with no
   framework or external runtime dependency.
 - The original Level 1/2 source documents were not included in the repository.
-  The current Level 2 request defines the shifting-gate challenge; the remaining
-  campaign-to-brief mapping is provisional until the source documents are
+  The supplied Level 2 and Level 3 requests define those challenges; Level 4's
+  campaign mapping remains provisional until its original brief is available.
+- Level 2 and Level 3 follow the supplied shifting-gate and mixed-harvest
+  requests. The Level 4 finale remains provisional until its original brief is
   available.
-- The current plant/irrigate/harvest loop and four level configurations are
-  scaffolding for the architecture; balance and level mechanics remain
-  provisional until the source briefs are available.
 - First Furrow is intentionally tutorial-easy: one harvested Turnip or Bean
   satisfies its objective, but the tutorial requires selecting a crop and
   connecting that crop to player-placed irrigation before growth and harvest.

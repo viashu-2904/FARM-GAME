@@ -13,7 +13,12 @@
  *   startingSeeds: number,
  *   seedCapacity: number,
  *   availableCrops: readonly string[],
- *   objective: { type: "harvest-score", targetScore: number, description: string },
+ *   objective: {
+ *     type: "harvest-score" | "mixed-harvest",
+ *     targetScore: number,
+ *     description: string,
+ *     requiredCrops?: readonly { cropId: string, count: number }[]
+ *   },
  *   timer: { enabled: boolean, durationMs: number },
  *   geometryHazards: readonly { kind: string, terrain: string, cells: readonly (readonly [number, number])[], description: string }[],
  *   geometryShift: { intervalMs: number, warningMs: number, phases: readonly { name: string, cells: readonly (readonly [number, number])[] }[] } | null,
@@ -88,6 +93,23 @@ function defineLevel(config) {
     }
   }
 
+  const requiredCrops = config.objective.requiredCrops || [];
+  const requiredCropIds = new Set();
+  if (config.objective.type === "mixed-harvest" && requiredCrops.length < 2) {
+    throw new TypeError(`Mixed-harvest objective in ${config.id} needs at least two crop requirements.`);
+  }
+  for (const requirement of requiredCrops) {
+    if (
+      !config.availableCrops.includes(requirement.cropId)
+      || !Number.isInteger(requirement.count)
+      || requirement.count <= 0
+      || requiredCropIds.has(requirement.cropId)
+    ) {
+      throw new TypeError(`Invalid required crop in ${config.id}: ${requirement.cropId}.`);
+    }
+    requiredCropIds.add(requirement.cropId);
+  }
+
   if (geometryShift !== null) {
     if (
       !Number.isInteger(geometryShift.intervalMs)
@@ -128,7 +150,12 @@ function defineLevel(config) {
     terrainMap: Object.freeze(terrainMap.map((row) => Object.freeze(row))),
     waterSource: Object.freeze({ ...waterSource }),
     availableCrops: Object.freeze([...config.availableCrops]),
-    objective: Object.freeze({ ...config.objective }),
+    objective: Object.freeze({
+      ...config.objective,
+      ...(requiredCrops.length > 0
+        ? { requiredCrops: Object.freeze(requiredCrops.map((requirement) => Object.freeze({ ...requirement }))) }
+        : {}),
+    }),
     timer: Object.freeze({ ...config.timer }),
     geometryShift: geometryShift === null
       ? null
@@ -243,40 +270,46 @@ export const CAMPAIGN_LEVELS = Object.freeze([
   defineLevel({
     id: "waters-edge",
     name: "Water's Edge",
-    description: "Cross a dry ridge through its single fertile gap.",
+    description: "Choose north (short) or south (long) around the ridge; no timer.",
     grid: [
-      "#######",
-      "#..~..S",
-      "#.+~.+C",
-      "#.+...#",
-      "###...#",
+      "########",
+      "#.+..+S#",
+      "#.+XXXC#",
+      "#.+X+X.#",
+      "#..+...#",
+      "########",
     ],
     waterSource: { row: 1, column: 6 },
-    startingWater: 28,
-    waterCapacity: 28,
-    startingSeeds: 9,
-    seedCapacity: 9,
-    availableCrops: ["turnip", "bean"],
+    startingWater: 32,
+    waterCapacity: 32,
+    startingSeeds: 6,
+    seedCapacity: 6,
+    availableCrops: ["turnip", "bean", "melon"],
     objective: {
-      type: "harvest-score",
-      targetScore: 28,
-      description: "Harvest 28 points using water carefully across the dry ridge.",
+      type: "mixed-harvest",
+      targetScore: 52,
+      requiredCrops: [
+        { cropId: "turnip", count: 1 },
+        { cropId: "bean", count: 1 },
+        { cropId: "melon", count: 1 },
+      ],
+      description: "Harvest 1 Turnip, 1 Bean, and 1 Melon (52 points).",
     },
     timer: { enabled: false, durationMs: 0 },
     geometryHazards: [
       {
-        kind: "dry-ridge",
-        terrain: TERRAIN.DRY,
-        cells: [[1, 3], [2, 3]],
-        description: "The dry ridge blocks irrigation; route around it through the southern gap.",
+        kind: "stone-ridge",
+        terrain: TERRAIN.OBSTACLE,
+        cells: [[2, 3], [2, 4], [2, 5], [3, 3], [3, 5]],
+        description: "The stone ridge and blocked east cells force a choice between the shorter north route and longer south bend.",
       },
     ],
     difficulty: {
       label: "Water discipline",
       irrigationSetupCost: 2.5,
-      channelWaterPerSecond: 0.15,
-      hazardIntervalMs: 9000,
-      hazardWaterLoss: 2,
+      channelWaterPerSecond: 0.12,
+      hazardIntervalMs: 20000,
+      hazardWaterLoss: 1,
     },
   }),
   defineLevel({

@@ -35,6 +35,7 @@ import {
  * @property {HazardState} hazards
  * @property {GeometryState} geometry
  * @property {number} score
+ * @property {Record<string, number>} harvestedCrops
  * @property {{ unlockedLevelIndex: number, bestScores: Record<string, number> }} campaignProgress
  * @property {Outcome | null} outcome
  * @property {GameFeedback | null} feedback
@@ -48,6 +49,14 @@ export const GAME_PHASE = Object.freeze({
   LEVEL_LOST: "LEVEL_LOST",
   CAMPAIGN_COMPLETE: "CAMPAIGN_COMPLETE",
 });
+
+export function isLevelObjectiveComplete(state) {
+  const { objective } = state.level;
+  return state.score >= objective.targetScore
+    && (objective.requiredCrops || []).every(({ cropId, count }) => (
+      (state.harvestedCrops?.[cropId] || 0) >= count
+    ));
+}
 
 function createLevelState(levelIndex, phase, campaignProgress) {
   const level = CAMPAIGN_LEVELS[levelIndex];
@@ -106,6 +115,7 @@ function createLevelState(levelIndex, phase, campaignProgress) {
       shiftCount: 0,
     },
     score: 0,
+    harvestedCrops: {},
     outcome: null,
     feedback: null,
   };
@@ -139,7 +149,7 @@ export function transitionGameState(state, event) {
     case "WIN":
       if (
         state.phase !== GAME_PHASE.PLAYING
-        || state.score < state.level.objective.targetScore
+        || !isLevelObjectiveComplete(state)
       ) {
         return state;
       }

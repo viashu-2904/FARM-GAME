@@ -2,6 +2,11 @@ import { CAMPAIGN_LEVELS } from "../levels/campaign.js";
 
 export const CAMPAIGN_PROGRESS_KEY = "farm-tactician-campaign-progress-v1";
 
+// Preserve saves made before Water's Edge gained its mixed-crop objective.
+const LEGACY_COMPLETION_TARGETS = Object.freeze({
+  "waters-edge": 28,
+});
+
 export function createInitialCampaignProgress() {
   return {
     unlockedLevelIndex: 0,
@@ -36,7 +41,10 @@ export function validateCampaignProgress(value) {
   }
   for (let index = 0; index < value.unlockedLevelIndex; index += 1) {
     const previousLevel = CAMPAIGN_LEVELS[index];
-    if (bestScores[previousLevel.id] < previousLevel.objective.targetScore) {
+    const completionTarget = LEGACY_COMPLETION_TARGETS[previousLevel.id]
+      ?? previousLevel.objective.targetScore;
+    const completionScore = bestScores[previousLevel.id];
+    if (!Number.isInteger(completionScore) || completionScore < completionTarget) {
       throw new TypeError("Saved campaign unlocks are not backed by completed objectives.");
     }
   }

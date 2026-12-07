@@ -1,4 +1,8 @@
-import { GAME_PHASE, transitionGameState } from "../state/game-state.js";
+import {
+  GAME_PHASE,
+  isLevelObjectiveComplete,
+  transitionGameState,
+} from "../state/game-state.js";
 import { TERRAIN } from "../levels/campaign.js";
 import {
   DEFAULT_CROP_ID,
@@ -322,12 +326,16 @@ export function applyPlayerAction(state, action) {
     ...state,
     tiles: applyGeometryPhase(tiles, state.level, state.geometry.phaseIndex),
     score,
+    harvestedCrops: {
+      ...state.harvestedCrops,
+      [cropDefinition.id]: (state.harvestedCrops[cropDefinition.id] || 0) + 1,
+    },
     feedback: {
       message: `Harvested ${cropDefinition.name}: +${cropDefinition.scoreValue} points. Plot cleared.`,
       remainingMs: 2500,
     },
   };
-  return score >= state.level.objective.targetScore
+  return isLevelObjectiveComplete(nextState)
     ? transitionGameState(nextState, { type: "WIN" })
     : nextState;
 }

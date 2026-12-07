@@ -37,6 +37,14 @@ export function updateHud(
   const crops = state.tiles.filter((tile) => tile.crop !== null);
   const matureCrops = crops.filter((tile) => tile.crop.status === "mature").length;
   const targetScore = state.level.objective.targetScore;
+  const requiredCrops = state.level.objective.requiredCrops || [];
+  const harvestProgress = requiredCrops.map(({ cropId, count }) => {
+    const definition = getCropDefinition(cropId);
+    if (definition === null) {
+      throw new Error(`Unknown crop in objective: ${cropId}`);
+    }
+    return `${definition.name} ${Math.min(state.harvestedCrops?.[cropId] || 0, count)}/${count}`;
+  }).join(" · ");
   const scoreRatio = targetScore > 0
     ? Math.max(0, Math.min(1, state.score / targetScore))
     : 0;
@@ -69,7 +77,11 @@ export function updateHud(
 
   elements.levelNumber.textContent = `${String(state.levelIndex + 1).padStart(2, "0")} / ${String(CAMPAIGN_LEVELS.length).padStart(2, "0")}`;
   elements.levelName.textContent = state.level.name;
-  elements.levelObjective.textContent = `${state.level.description} ${state.level.objective.description}`;
+  elements.levelObjective.textContent = [
+    state.level.description,
+    state.level.objective.description,
+    requiredCrops.length > 0 ? `Harvest mix: ${harvestProgress}.` : "",
+  ].filter(Boolean).join(" ");
   elements.scoreValue.textContent = `${state.score} / ${targetScore}`;
   elements.scoreMeter.setAttribute("aria-valuemax", String(targetScore));
   elements.scoreMeter.setAttribute(

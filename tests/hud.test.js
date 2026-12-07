@@ -214,3 +214,32 @@ test("Level 2 HUD telegraphs the next gate and explains the warning state", () =
   assert.match(elements.instructions.textContent, /Center gate shifts in 00:03/);
   assert.match(elements.instructions.textContent, /crops stay safe/);
 });
+
+test("Level 3 shows its complete crop mix and live harvest counts before play", () => {
+  const baseState = createInitialGameState();
+  const elements = createHudElements();
+  const state = {
+    ...baseState,
+    levelIndex: 2,
+    level: CAMPAIGN_LEVELS[2],
+    campaignProgress: {
+      unlockedLevelIndex: 2,
+      bestScores: {},
+    },
+    harvestedCrops: { turnip: 1 },
+    score: 8,
+  };
+
+  updateHud(state, "plant", "turnip", "single", elements, false, null);
+
+  assert.equal(elements.levelName.textContent, "Water's Edge");
+  assert.equal(elements.levelSelect.disabled, false);
+  assert.equal(elements.levelSelect.value, "waters-edge");
+  assert.equal(elements.timerMetric.hidden, true);
+  assert.equal(elements.scoreValue.textContent, "8 / 52");
+  assert.match(elements.levelObjective.textContent, /1 Turnip, 1 Bean, and 1 Melon/);
+  assert.match(
+    elements.levelObjective.textContent,
+    /Harvest mix: Turnip 1\/1 · Bean 0\/1 · Melon 0\/1/,
+  );
+});

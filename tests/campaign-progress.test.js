@@ -8,6 +8,7 @@ import {
   recordCampaignScore,
   recordCampaignWin,
   saveCampaignProgress,
+  validateCampaignProgress,
 } from "../src/persistence/campaign-progress.js";
 
 class MemoryStorage {
@@ -60,4 +61,17 @@ test("campaign progress persists and invalid storage is reported", () => {
     }, storage),
     /not backed by completed objectives/,
   );
+});
+
+test("saved Level 3 unlocks remain valid after the mixed-harvest objective change", () => {
+  const legacyProgress = {
+    unlockedLevelIndex: 3,
+    bestScores: {
+      "first-furrow": 8,
+      "better-rows": 45,
+      "waters-edge": 28,
+    },
+  };
+
+  assert.deepEqual(validateCampaignProgress(legacyProgress), legacyProgress);
 });

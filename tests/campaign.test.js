@@ -27,8 +27,12 @@ test("the four campaign levels have distinct, complete configurations", () => {
     assert.ok(level.availableCrops.every((cropId) => (
       Object.prototype.hasOwnProperty.call(CROP_DEFINITIONS, cropId)
     )));
-    assert.equal(level.objective.type, "harvest-score");
+    assert.ok(["harvest-score", "mixed-harvest"].includes(level.objective.type));
     assert.ok(level.objective.targetScore > 0);
+    for (const requirement of level.objective.requiredCrops || []) {
+      assert.ok(level.availableCrops.includes(requirement.cropId));
+      assert.ok(Number.isInteger(requirement.count) && requirement.count > 0);
+    }
     assert.ok(level.timer.enabled || level.timer.durationMs === 0);
     assert.ok(level.geometryHazards.length > 0);
     assert.ok(level.difficulty.label);
@@ -53,6 +57,20 @@ test("the four campaign levels have distinct, complete configurations", () => {
   assert.equal(CAMPAIGN_LEVELS[1].geometryShift.intervalMs, 15000);
   assert.equal(CAMPAIGN_LEVELS[1].geometryShift.warningMs, 4000);
   assert.equal(CAMPAIGN_LEVELS[1].geometryShift.phases.length, 2);
+  assert.deepEqual(
+    CAMPAIGN_LEVELS[2].objective.requiredCrops,
+    [
+      { cropId: "turnip", count: 1 },
+      { cropId: "bean", count: 1 },
+      { cropId: "melon", count: 1 },
+    ],
+  );
+  assert.deepEqual(CAMPAIGN_LEVELS[2].availableCrops, ["turnip", "bean", "melon"]);
+  assert.equal(CAMPAIGN_LEVELS[2].startingWater, 32);
+  assert.equal(CAMPAIGN_LEVELS[2].startingSeeds, 6);
+  assert.equal(CAMPAIGN_LEVELS[2].objective.targetScore, 52);
+  assert.equal(CAMPAIGN_LEVELS[2].timer.enabled, false);
+  assert.ok(CAMPAIGN_LEVELS[2].terrainMap[2].includes(TERRAIN.OBSTACLE));
   assert.equal(new Set(CAMPAIGN_LEVELS.map((level) => level.difficulty.label)).size, 4);
   assert.notDeepEqual(
     CAMPAIGN_LEVELS[1].geometryHazards[0].cells,
