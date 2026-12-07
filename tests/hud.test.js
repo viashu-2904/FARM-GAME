@@ -25,6 +25,9 @@ function createButton(dataset = {}, children = {}) {
 }
 
 function createHudElements() {
+  const irrigationPatternButtons = ["single", "route"].map((irrigationPattern) => (
+    createButton({ irrigationPattern })
+  ));
   const crops = Object.keys(CROP_DEFINITIONS).map((crop) => createButton(
     { crop },
     {
@@ -37,11 +40,17 @@ function createHudElements() {
     status: { textContent: "" },
     instructions: { textContent: "" },
     irrigationCost: { textContent: "" },
+    irrigationPreview: { textContent: "" },
+    irrigationPatterns: {
+      hidden: true,
+      querySelectorAll: () => irrigationPatternButtons,
+    },
+    irrigationPatternButtons,
     primary: createButton(),
     pause: createButton(),
     restart: createButton(),
     debug: createButton(),
-    tools: ["plant", "irrigate", "harvest"].map((tool) => createButton({ tool })),
+    tools: ["plant", "irrigate", "harvest", "remove"].map((tool) => createButton({ tool })),
     crops,
   };
 }
@@ -55,11 +64,23 @@ test("water balance remains visible in every HUD phase and channel costs are sho
   };
 
   for (const phase of Object.values(GAME_PHASE)) {
-    updateHud({ ...state, phase }, "irrigate", "turnip", elements, false);
+    updateHud({ ...state, phase }, "irrigate", "turnip", "single", elements, false, null);
     assert.match(elements.status.textContent, /Water 12\.3\/20$/);
   }
 
+  updateHud(
+    { ...state, phase: GAME_PHASE.PLAYING },
+    "irrigate",
+    "turnip",
+    "route",
+    elements,
+    false,
+    { message: "Route: 2 channel tiles · 4.0 water." },
+  );
   assert.equal(elements.irrigationCost.textContent, "2 water · 0.1/s upkeep");
   assert.match(elements.tools[1].getAttribute("aria-label"), /Costs 2 water to place/);
   assert.match(elements.tools[1].getAttribute("aria-label"), /0\.1 water per second/);
+  assert.equal(elements.irrigationPatterns.hidden, false);
+  assert.equal(elements.irrigationPatternButtons[1].getAttribute("aria-pressed"), "true");
+  assert.equal(elements.irrigationPreview.textContent, "Route: 2 channel tiles · 4.0 water.");
 });

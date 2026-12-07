@@ -6,7 +6,7 @@ import {
   advanceSimulation,
   applyPlayerAction,
   getCropPlacementError,
-  getIrrigationPlacementError,
+  getIrrigationPlacementPlan,
 } from "./src/simulation/rules.js";
 import {
   CROP_DEFINITIONS,
@@ -30,6 +30,9 @@ const elements = {
   restart: document.querySelector("#restart-control"),
   debug: document.querySelector("#debug-control"),
   tools: [...document.querySelectorAll("[data-tool]")],
+  irrigationPatterns: document.querySelector("#irrigation-pattern-controls"),
+  irrigationPatternButtons: [...document.querySelectorAll("[data-irrigation-pattern]")],
+  irrigationPreview: document.querySelector("#irrigation-preview"),
   crops: [...document.querySelectorAll("[data-crop]")],
 };
 
@@ -38,6 +41,7 @@ if (
   || !context
   || Object.values(elements).some((element) => element === null)
   || !elements.tools.some((button) => button.dataset.tool === "irrigate")
+  || elements.irrigationPatternButtons.length !== 2
   || elements.crops.length !== Object.keys(CROP_DEFINITIONS).length
   || elements.crops.some((button) => (
     !button.querySelector(".crop-name")
@@ -52,6 +56,7 @@ const eventController = new AbortController();
 const resizeObserver = new ResizeObserver(resizeCanvas);
 let state = createInitialGameState();
 let selectedTool = "plant";
+let irrigationPattern = "single";
 let selectedCropId = DEFAULT_CROP_ID;
 let viewport = null;
 let previewTileId = null;
@@ -64,6 +69,7 @@ let lastHudSignature = "";
 let debugOverlay = false;
 
 function refreshHud() {
+  const placementPreview = getPlacementPreview();
   const signature = [
     state.phase,
     state.levelIndex,
@@ -73,15 +79,27 @@ function refreshHud() {
     state.seeds.available,
     state.feedback?.message || "",
     selectedTool,
+    irrigationPattern,
     selectedCropId,
     debugOverlay,
+    placementPreview?.valid,
+    placementPreview?.tileIds?.join(",") || "",
+    placementPreview?.message || "",
   ].join("|");
   if (signature === lastHudSignature) {
     return;
   }
 
   lastHudSignature = signature;
-  updateHud(state, selectedTool, selectedCropId, elements, debugOverlay);
+  updateHud(
+    state,
+    selectedTool,
+    selectedCropId,
+    irrigationPattern,
+    elements,
+    debugOverlay,
+    selectedTool === "irrigate" ? placementPreview : null,
+  );
 }
 
 function setGameState(nextState) {
@@ -119,13 +137,29 @@ function getPlacementPreview() {
     return null;
   }
   const cropId = selectedTool === "plant" ? selectedCropId : null;
+  if (selectedTool === "irrigate") {
+    const plan = getIrrigationPlacementPlan(state, tile.id, irrigationPattern);
+    const tileIds = plan.tileIds.length > 0 ? plan.tileIds : [tile.id];
+    const tileCount = plan.tileIds.length;
+    const patternLabel = irrigationPattern === "route" ? "Route" : "Single tile";
+    return {
+      tileId: previewTileId,
+      tileIds,
+      cropId: null,
+      valid: plan.error === null,
+      keyboard: keyboardCursorActive,
+      message: plan.error || `${patternLabel}: ${tileCount} channel tile${tileCount === 1 ? "" : "s"} · ${plan.waterCost.toFixed(1)} water · ${plan.connected ? "connected" : "not connected yet"}.`,
+    };
+  }
+
   const valid = cropId !== null
     ? getCropPlacementError(state, tile, cropId) === null
-    : selectedTool === "irrigate"
-      ? getIrrigationPlacementError(state, tile) === null
+    : selectedTool === "remove"
+      ? tile.irrigation !== null
       : null;
   return {
     tileId: previewTileId,
+    tileIds: [previewTileId],
     cropId,
     valid,
     keyboard: keyboardCursorActive,
@@ -219,19 +253,7 @@ function handlePointerDown(event) {
 
   const tile = state.tiles.find((candidate) => candidate.id === tileId);
   keyboardCursor = { row: tile.row, column: tile.column };
-  const action = createTileAction(selectedTool, tileId);
-  if (action !== null) {
-    const playerAction = action.type === "PLANT"
-      ? { ...action, cropId: selectedCropId }
-      : action;
-    const nextState = applyPlayerAction(state, playerAction);
-    if (action.type === "PLANT" && nextState !== state && nextState.tiles.some(
-      (candidate) => candidate.id === tileId && candidate.crop !== null,
-    )) {
-      previewTileId = null;
-    }
-    setGameState(nextState);
-  }
+  performSelectedAction(tileId);
 }
 
 function handlePointerMove(event) {
@@ -246,11 +268,13 @@ function handlePointerMove(event) {
     state.level,
     state.tiles,
   );
+  refreshHud();
 }
 
 function handlePointerLeave() {
   if (!keyboardCursorActive) {
     previewTileId = null;
+    refreshHud();
   }
 }
 
@@ -274,20 +298,50 @@ function handleCropSelection(cropId) {
 }
 
 function performSelectedAction(tileId) {
-  const action = createTileAction(selectedTool, tileId);
+  const action = createTileAction(selectedTool, tileId, irrigationPattern);
   if (action === null) {
     return;
   }
+  const previousState = state;
+  const previousTile = previousState.tiles.find((tile) => tile.id === tileId);
   const playerAction = action.type === "PLANT"
     ? { ...action, cropId: selectedCropId }
     : action;
   const nextState = applyPlayerAction(state, playerAction);
-  if (action.type === "PLANT" && nextState !== state && nextState.tiles.some(
-    (candidate) => candidate.id === tileId && candidate.crop !== null,
-  )) {
+  const nextTile = nextState.tiles.find((tile) => tile.id === tileId);
+  const planted = action.type === "PLANT" && nextTile?.crop !== null && nextTile?.crop !== undefined;
+  const irrigated = (
+    action.type === "IRRIGATE" || action.type === "IRRIGATE_ROUTE"
+  ) && nextState.water.available < previousState.water.available;
+  const removed = action.type === "REMOVE_IRRIGATION"
+    && previousTile?.irrigation !== null
+    && nextTile?.irrigation === null;
+  if (planted || irrigated || removed) {
     previewTileId = null;
   }
   setGameState(nextState);
+}
+
+function selectTool(tool) {
+  if (state.phase !== GAME_PHASE.PLAYING) {
+    return;
+  }
+  selectedTool = tool;
+  if (previewTileId === null) {
+    previewTileId = `tile-${keyboardCursor.row}-${keyboardCursor.column}`;
+  }
+  refreshHud();
+}
+
+function selectIrrigationPattern(pattern) {
+  if (
+    state.phase !== GAME_PHASE.PLAYING
+    || !["single", "route"].includes(pattern)
+  ) {
+    return;
+  }
+  irrigationPattern = pattern;
+  refreshHud();
 }
 
 function handleKeyDown(event) {
@@ -311,6 +365,7 @@ function handleKeyDown(event) {
       };
       previewTileId = `tile-${keyboardCursor.row}-${keyboardCursor.column}`;
       keyboardCursorActive = true;
+      refreshHud();
       return;
     }
     if (key === "enter" || key === " ") {
@@ -351,8 +406,7 @@ function handleKeyDown(event) {
   const toolIndex = Number(key) - 1;
   if (state.phase === GAME_PHASE.PLAYING && toolIndex >= 0 && toolIndex < elements.tools.length) {
     event.preventDefault();
-    selectedTool = elements.tools[toolIndex].dataset.tool;
-    refreshHud();
+    selectTool(elements.tools[toolIndex].dataset.tool);
   }
 }
 
@@ -372,10 +426,12 @@ elements.debug.addEventListener("click", () => {
 }, { signal: eventController.signal });
 for (const button of elements.tools) {
   button.addEventListener("click", () => {
-    if (state.phase === GAME_PHASE.PLAYING) {
-      selectedTool = button.dataset.tool;
-      refreshHud();
-    }
+    selectTool(button.dataset.tool);
+  }, { signal: eventController.signal });
+}
+for (const button of elements.irrigationPatternButtons) {
+  button.addEventListener("click", () => {
+    selectIrrigationPattern(button.dataset.irrigationPattern);
   }, { signal: eventController.signal });
 }
 for (const button of elements.crops) {

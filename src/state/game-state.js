@@ -1,11 +1,11 @@
-import { CAMPAIGN_LEVELS } from "../levels/campaign.js";
+import { CAMPAIGN_LEVELS, TERRAIN } from "../levels/campaign.js";
 import { recomputeIrrigationConnections } from "../simulation/placement.js";
 
 /**
  * @typedef {"MENU" | "PLAYING" | "PAUSED" | "LEVEL_WON" | "LEVEL_LOST" | "CAMPAIGN_COMPLETE"} GamePhase
  * @typedef {"soil" | "fertile-soil" | "dry" | "water-source" | "irrigation-channel" | "boundary" | "obstacle"} TerrainType
  * @typedef {{ type: string, growthMs: number, droughtMs: number }} Crop
- * @typedef {{ connected: boolean, waterPerSecond: number }} Irrigation
+ * @typedef {{ connected: boolean, waterPerSecond: number, baseTerrain: TerrainType }} Irrigation
  * @typedef {{ id: string, row: number, column: number, terrain: TerrainType, crop: Crop | null, irrigation: Irrigation | null }} Tile
  * @typedef {{ available: number, capacity: number }} WaterState
  * @typedef {{ elapsedMs: number, remainingMs: number }} TimerState
@@ -68,8 +68,12 @@ function createLevelState(levelIndex, phase) {
         column,
         terrain,
         crop: null,
-        irrigation: terrain === "irrigation-channel"
-          ? { connected: false, waterPerSecond: level.irrigation.waterPerSecond }
+        irrigation: terrain === TERRAIN.IRRIGATION_CHANNEL
+          ? {
+            connected: false,
+            waterPerSecond: level.irrigation.waterPerSecond,
+            baseTerrain: TERRAIN.SOIL,
+          }
           : null,
       });
     }

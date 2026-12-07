@@ -10,9 +10,18 @@ const TOOL_LABELS = Object.freeze({
   plant: "Plant",
   irrigate: "Irrigation channel",
   harvest: "Harvest",
+  remove: "Remove channel (no water refund)",
 });
 
-export function updateHud(state, selectedTool, selectedCropId, elements, debugOverlay) {
+export function updateHud(
+  state,
+  selectedTool,
+  selectedCropId,
+  irrigationPattern,
+  elements,
+  debugOverlay,
+  irrigationPreview,
+) {
   const seconds = Math.ceil(state.timer.remainingMs / 1000);
   const selectedCrop = selectedCropId === null ? null : getCropDefinition(selectedCropId);
   const statusByPhase = {
@@ -58,6 +67,18 @@ export function updateHud(state, selectedTool, selectedCropId, elements, debugOv
     `Irrigation channel, shortcut 2. Costs ${setupCost} water to place; each connected channel uses ${upkeep} water per second.`,
   );
   irrigationButton.title = irrigationButton.getAttribute("aria-label");
+  elements.irrigationPatterns.hidden = (
+    state.phase !== GAME_PHASE.PLAYING || selectedTool !== "irrigate"
+  );
+  for (const button of elements.irrigationPatterns.querySelectorAll("[data-irrigation-pattern]")) {
+    button.disabled = state.phase !== GAME_PHASE.PLAYING;
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.irrigationPattern === irrigationPattern),
+    );
+  }
+  elements.irrigationPreview.textContent = irrigationPreview?.message
+    || "Hover a tile to preview the pattern and water cost.";
 
   const cropSelectionEnabled = [GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase);
   for (const button of elements.crops) {

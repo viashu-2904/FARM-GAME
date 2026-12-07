@@ -69,6 +69,21 @@ in proportion to progress, and periodic hazards apply their configured loss.
 Water never drops below zero, unaffordable channel placement is rejected, and
 the HUD shows available/maximum water in every game phase.
 
+Irrigation has two placement patterns: **Single tile** places one channel on
+the selected empty soil/fertile-soil cell; **Route** uses deterministic
+breadth-first search to preview and place the shortest orthogonal path from
+the water source's connected channel network to the selected cell. Existing
+channels may be traversed without being charged again. Ties are resolved by
+row-major source/network cells, then north, south, west, and east neighbors.
+Crops receive irrigation only when orthogonally adjacent to a channel
+connected to the source; diagonal contact never connects. Soil and fertile soil
+can carry a route, while crops, dry ground, obstacles, boundaries, and other
+occupied cells block it. Route placement is atomic and charges the setup cost
+once per newly placed channel. Removing a channel restores its underlying soil
+type, recomputes network connectivity, stops upkeep for disconnected channels,
+and refunds no setup water. The UI previews every affected route tile and its
+total water cost.
+
 ## Four-level campaign mapping
 
 The original Level 1 and Level 2 briefs were not present in the starting
@@ -125,6 +140,7 @@ campaign pair.
 - [x] Share grid/screen conversions and enable tile placement diagnostics.
 - [x] Add data-driven crop profiles, seed-cost selection, placement preview, and keyboard planting.
 - [x] Add finite water accounting for channel setup/upkeep, crop growth, and hazards; show costs and available/capacity water.
+- [x] Add single-tile and shortest connected-route irrigation patterns, full path previews, and explicit no-refund channel removal.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.

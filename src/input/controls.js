@@ -10,6 +10,7 @@ const ACTION_FOR_TOOL = Object.freeze({
   plant: "PLANT",
   irrigate: "IRRIGATE",
   harvest: "HARVEST",
+  remove: "REMOVE_IRRIGATION",
 });
 
 export function getTileAtPointer(canvas, clientX, clientY, level, tiles) {
@@ -49,7 +50,18 @@ export function gridToScreen(canvas, row, column, level) {
   };
 }
 
-export function createTileAction(tool, tileId) {
+export function createTileAction(tool, tileId, irrigationPattern = "single") {
   const type = ACTION_FOR_TOOL[tool];
-  return type && tileId ? { type, tileId } : null;
+  if (!type || !tileId) {
+    return null;
+  }
+  if (tool === "irrigate") {
+    if (irrigationPattern === "route") {
+      return { type: "IRRIGATE_ROUTE", tileId };
+    }
+    if (irrigationPattern !== "single") {
+      throw new RangeError(`Unknown irrigation pattern: ${irrigationPattern}`);
+    }
+  }
+  return { type, tileId };
 }

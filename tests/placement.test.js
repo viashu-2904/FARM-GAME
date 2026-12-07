@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getTileAtPointer, gridToScreen, screenToGrid } from "../src/input/controls.js";
+import {
+  createTileAction,
+  getTileAtPointer,
+  gridToScreen,
+  screenToGrid,
+} from "../src/input/controls.js";
 import { CAMPAIGN_LEVELS, TERRAIN } from "../src/levels/campaign.js";
-import { applyPlayerAction, advanceSimulation } from "../src/simulation/rules.js";
-import { canPlaceIrrigationChannel, canPlantOnTile } from "../src/simulation/placement.js";
+import {
+  applyPlayerAction,
+  advanceSimulation,
+  getIrrigationPlacementPlan,
+} from "../src/simulation/rules.js";
+import {
+  canPlaceIrrigationChannel,
+  canPlantOnTile,
+  findIrrigationRoute,
+  isCropConnectedToWater,
+} from "../src/simulation/placement.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "../src/state/game-state.js";
 
 const level = CAMPAIGN_LEVELS[0];
@@ -100,6 +114,113 @@ test("channels route orthogonally from sources and cannot cross obstacles", () =
     state = advanceSimulation(state, 50);
   }
   assert.equal(state.tiles.find((tile) => tile.id === "tile-2-4").crop.growthMs, 500);
+});
+
+test("route preview matches atomic placement and connects adjacent crops", () => {
+  assert.deepEqual(
+    createTileAction("irrigate", "tile-2-4", "single"),
+    { type: "IRRIGATE", tileId: "tile-2-4" },
+  );
+  assert.deepEqual(
+    createTileAction("irrigate", "tile-2-4", "route"),
+    { type: "IRRIGATE_ROUTE", tileId: "tile-2-4" },
+  );
+
+  let state = startLevel();
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-1-4" });
+  const cropBefore = state.tiles.find((tile) => tile.id === "tile-1-4");
+  assert.equal(isCropConnectedToWater(cropBefore, state.tiles), false);
+  const dryStep = advanceSimulation(state, 50);
+  const dryCrop = dryStep.tiles.find((tile) => tile.id === "tile-1-4").crop;
+  assert.equal(dryCrop.droughtMs, 50);
+  assert.ok(Math.abs(
+    dryStep.water.available - (state.water.available - state.level.irrigation.waterPerSecond * 0.05),
+  ) < 1e-8);
+
+  const plan = getIrrigationPlacementPlan(state, "tile-2-4", "route");
+  assert.equal(plan.error, null);
+  assert.deepEqual(
+    getIrrigationPlacementPlan(state, "tile-2-4", "route"),
+    plan,
+  );
+  assert.ok(plan.tileIds.length > 1);
+  assert.equal(plan.waterCost, plan.tileIds.length * state.level.irrigation.setupCost);
+  assert.equal(plan.tileIds.includes("tile-1-3"), false);
+
+  const shortOnWater = {
+    ...state,
+    water: { ...state.water, available: plan.waterCost - 1 },
+  };
+  const unaffordablePlan = getIrrigationPlacementPlan(shortOnWater, "tile-2-4", "route");
+  assert.ok(unaffordablePlan.error);
+  assert.deepEqual(unaffordablePlan.tileIds, plan.tileIds);
+  const rejectedRoute = applyPlayerAction(shortOnWater, {
+    type: "IRRIGATE_ROUTE",
+    tileId: "tile-2-4",
+  });
+  assert.equal(rejectedRoute.water.available, shortOnWater.water.available);
+  assert.ok(rejectedRoute.tiles.every((tile, index) => tile.terrain === shortOnWater.tiles[index].terrain));
+
+  const routed = applyPlayerAction(state, {
+    type: "IRRIGATE_ROUTE",
+    tileId: "tile-2-4",
+  });
+  const placedIds = routed.tiles
+    .filter((tile) => tile.terrain === TERRAIN.IRRIGATION_CHANNEL)
+    .map((tile) => tile.id)
+    .filter((id) => !state.tiles.find((tile) => tile.id === id).irrigation);
+  assert.deepEqual(new Set(placedIds), new Set(plan.tileIds));
+  assert.equal(routed.water.available, state.water.available - plan.waterCost);
+  assert.ok(plan.tileIds.every((id) => (
+    routed.tiles.find((tile) => tile.id === id).irrigation.connected
+  )));
+  const cropAfter = routed.tiles.find((tile) => tile.id === "tile-1-4");
+  assert.equal(isCropConnectedToWater(cropAfter, routed.tiles), true);
+
+  const grown = advanceSimulation(routed, 50);
+  assert.ok(grown.tiles.find((tile) => tile.id === "tile-1-4").crop.growthMs > 0);
+
+  const chargedAgain = applyPlayerAction(routed, {
+    type: "IRRIGATE_ROUTE",
+    tileId: "tile-2-4",
+  });
+  assert.equal(chargedAgain.water.available, routed.water.available);
+});
+
+test("blocked terrain prevents the route finder from crossing a barrier", () => {
+  const tiles = [
+    { id: "source", row: 0, column: 0, terrain: TERRAIN.WATER_SOURCE, crop: null, irrigation: null },
+    { id: "obstacle", row: 0, column: 1, terrain: TERRAIN.OBSTACLE, crop: null, irrigation: null },
+    { id: "target", row: 0, column: 2, terrain: TERRAIN.SOIL, crop: null, irrigation: null },
+  ];
+
+  assert.equal(findIrrigationRoute(tiles, "target"), null);
+});
+
+test("removing a channel restores its ground, recalculates flow, and refunds no water", () => {
+  let state = startLevel();
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-1-4" });
+  state = applyPlayerAction(state, { type: "IRRIGATE_ROUTE", tileId: "tile-2-4" });
+  const waterAfterRoute = state.water.available;
+  assert.ok(state.tiles.find((tile) => tile.id === "tile-2-4").irrigation.connected);
+
+  const removed = applyPlayerAction(state, {
+    type: "REMOVE_IRRIGATION",
+    tileId: "tile-1-1",
+  });
+  assert.equal(removed.tiles.find((tile) => tile.id === "tile-1-1").terrain, TERRAIN.SOIL);
+  assert.equal(removed.water.available, waterAfterRoute);
+  assert.match(removed.feedback.message, /No setup water is refunded/);
+  assert.ok(removed.tiles
+    .filter((tile) => (
+      tile.terrain === TERRAIN.IRRIGATION_CHANNEL
+      && state.tiles.find((previous) => previous.id === tile.id).terrain !== TERRAIN.IRRIGATION_CHANNEL
+    ))
+    .every((tile) => tile.irrigation?.connected === false));
+  assert.equal(
+    isCropConnectedToWater(removed.tiles.find((tile) => tile.id === "tile-1-4"), removed.tiles),
+    false,
+  );
 });
 
 test("placement predicates block occupied and non-farm tiles", () => {

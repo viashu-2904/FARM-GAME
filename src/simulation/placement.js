@@ -68,3 +68,67 @@ export function recomputeIrrigationConnections(tiles) {
     };
   });
 }
+
+export function findIrrigationRoute(tiles, targetTileId) {
+  const target = tiles.find((tile) => tile.id === targetTileId);
+  if (!target || !canPlaceIrrigationChannel(target)) {
+    return null;
+  }
+
+  const roots = tiles.filter((tile) => (
+    tile.terrain === TERRAIN.WATER_SOURCE
+    || (
+      tile.terrain === TERRAIN.IRRIGATION_CHANNEL
+      && tile.irrigation?.connected === true
+    )
+  ));
+  const rootIds = new Set(roots.map((tile) => tile.id));
+  const visited = new Set(rootIds);
+  const previous = new Map();
+  const queue = [...roots];
+  let queueIndex = 0;
+  let reachedTarget = false;
+
+  while (queueIndex < queue.length && !reachedTarget) {
+    const current = queue[queueIndex];
+    queueIndex += 1;
+    for (const neighbor of getOrthogonalNeighbors(current, tiles)) {
+      if (visited.has(neighbor.id)) {
+        continue;
+      }
+      if (
+        !isRoutableTile(neighbor)
+        && !canPlaceIrrigationChannel(neighbor)
+      ) {
+        continue;
+      }
+
+      visited.add(neighbor.id);
+      previous.set(neighbor.id, current.id);
+      if (neighbor.id === targetTileId) {
+        reachedTarget = true;
+        break;
+      }
+      queue.push(neighbor);
+    }
+  }
+
+  if (!reachedTarget) {
+    return null;
+  }
+
+  const route = [];
+  let currentId = targetTileId;
+  while (!rootIds.has(currentId)) {
+    const tile = tiles.find((candidate) => candidate.id === currentId);
+    if (tile && canPlaceIrrigationChannel(tile)) {
+      route.push(currentId);
+    }
+    currentId = previous.get(currentId);
+    if (currentId === undefined) {
+      return null;
+    }
+  }
+
+  return route.reverse();
+}

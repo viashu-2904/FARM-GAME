@@ -200,8 +200,14 @@ export function renderGame(context, state, viewport, debugOverlay = false, place
   }
 
   if (placementPreview !== null) {
-    const tile = state.tiles.find((candidate) => candidate.id === placementPreview.tileId);
-    if (tile !== undefined) {
+    const previewTileIds = placementPreview.tileIds?.length > 0
+      ? placementPreview.tileIds
+      : [placementPreview.tileId];
+    for (const tileId of previewTileIds) {
+      const tile = state.tiles.find((candidate) => candidate.id === tileId);
+      if (tile === undefined) {
+        continue;
+      }
       const bounds = getTileBounds(tile, state.level);
       const valid = placementPreview.valid === true;
       context.fillStyle = placementPreview.valid === null

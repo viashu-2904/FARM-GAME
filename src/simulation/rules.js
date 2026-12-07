@@ -8,16 +8,24 @@ import {
 import {
   canPlaceIrrigationChannel,
   canPlantOnTile,
+  findIrrigationRoute,
+  getOrthogonalNeighbors,
   isCropConnectedToWater,
   recomputeIrrigationConnections,
 } from "./placement.js";
 
 /**
- * @typedef {"PLANT" | "IRRIGATE" | "HARVEST"} PlayerActionType
+ * @typedef {"PLANT" | "IRRIGATE" | "IRRIGATE_ROUTE" | "REMOVE_IRRIGATION" | "HARVEST"} PlayerActionType
  * @typedef {{ type: PlayerActionType, tileId: string, cropId?: string | null }} PlayerAction
  */
 
-const TILE_ACTIONS = new Set(["PLANT", "IRRIGATE", "HARVEST"]);
+const TILE_ACTIONS = new Set([
+  "PLANT",
+  "IRRIGATE",
+  "IRRIGATE_ROUTE",
+  "REMOVE_IRRIGATION",
+  "HARVEST",
+]);
 
 export function getCropPlacementError(state, tile, cropId) {
   if (!cropId) {
@@ -45,21 +53,67 @@ export function getCropPlacementError(state, tile, cropId) {
   return null;
 }
 
-export function getIrrigationPlacementError(state, tile) {
+export function getIrrigationPlacementPlan(state, tileId, pattern = "single") {
+  const tile = state.tiles.find((candidate) => candidate.id === tileId);
   if (tile === null || tile === undefined) {
-    return "That point is outside the farm grid.";
+    return {
+      tileIds: [],
+      waterCost: 0,
+      error: "That point is outside the farm grid.",
+    };
   }
   if (tile.crop !== null || tile.irrigation !== null) {
-    return "Irrigation channels need an empty tile.";
+    return {
+      tileIds: [],
+      waterCost: 0,
+      error: "Irrigation channels need an empty tile.",
+    };
   }
   if (!canPlaceIrrigationChannel(tile)) {
-    return `Channels cannot be placed on ${tile.terrain} terrain.`;
+    return {
+      tileIds: [],
+      waterCost: 0,
+      error: `Channels cannot be placed on ${tile.terrain} terrain.`,
+    };
   }
-  const cost = state.level.irrigation.setupCost;
-  if (state.water.available < cost) {
-    return `Not enough water to place a channel. Need ${cost.toFixed(1)} water; ${state.water.available.toFixed(1)} available.`;
+
+  let tileIds;
+  if (pattern === "single") {
+    tileIds = [tile.id];
+  } else if (pattern === "route") {
+    tileIds = findIrrigationRoute(state.tiles, tile.id);
+    if (tileIds === null) {
+      return {
+        tileIds: [],
+        waterCost: 0,
+        error: "No legal orthogonal route connects this tile to the water network.",
+      };
+    }
+  } else {
+    throw new RangeError(`Unknown irrigation pattern: ${pattern}`);
   }
-  return null;
+
+  const waterCost = tileIds.length * state.level.irrigation.setupCost;
+  const connected = pattern === "route" || getOrthogonalNeighbors(tile, state.tiles).some(
+    (neighbor) => neighbor.terrain === TERRAIN.WATER_SOURCE
+      || (
+        neighbor.terrain === TERRAIN.IRRIGATION_CHANNEL
+        && neighbor.irrigation?.connected === true
+      ),
+  );
+  if (state.water.available < waterCost) {
+    return {
+      tileIds,
+      waterCost,
+      connected,
+      error: `Not enough water for this irrigation pattern. Need ${waterCost.toFixed(1)} water; ${state.water.available.toFixed(1)} available.`,
+    };
+  }
+  return { tileIds, waterCost, connected, error: null };
+}
+
+export function getIrrigationPlacementError(state, tile) {
+  return getIrrigationPlacementPlan(state, tile?.id, "single").error;
 }
 
 /**
@@ -114,37 +168,72 @@ export function applyPlayerAction(state, action) {
     };
   }
 
-  if (action.type === "IRRIGATE") {
-    const placementError = getIrrigationPlacementError(state, tile);
-    if (placementError !== null) {
+  if (action.type === "IRRIGATE" || action.type === "IRRIGATE_ROUTE") {
+    const pattern = action.type === "IRRIGATE_ROUTE" ? "route" : "single";
+    const plan = getIrrigationPlacementPlan(state, tile.id, pattern);
+    if (plan.error !== null) {
       return transitionGameState(state, {
         type: "FEEDBACK",
-        message: placementError,
+        message: plan.error,
+      });
+    }
+
+    const plannedTiles = new Set(plan.tileIds);
+    const tiles = state.tiles.map((candidate) => (
+      plannedTiles.has(candidate.id)
+        ? {
+          ...candidate,
+          terrain: TERRAIN.IRRIGATION_CHANNEL,
+          irrigation: {
+            connected: false,
+            waterPerSecond: state.level.irrigation.waterPerSecond,
+            baseTerrain: candidate.terrain,
+          },
+        }
+        : candidate
+    ));
+    const connectedTiles = recomputeIrrigationConnections(tiles);
+    const placedChannels = plan.tileIds
+      .map((id) => connectedTiles.find((candidate) => candidate.id === id));
+    const connected = placedChannels.every((channel) => channel.irrigation.connected);
+    const routeDescription = pattern === "route"
+      ? `Route placed across ${plan.tileIds.length} tile${plan.tileIds.length === 1 ? "" : "s"}.`
+      : "Channel placed.";
+    return {
+      ...state,
+      tiles: connectedTiles,
+      water: {
+        ...state.water,
+        available: state.water.available - plan.waterCost,
+      },
+      feedback: {
+        message: connected
+          ? `${routeDescription} Connected to the water source.`
+          : `${routeDescription} Extend it to a water source to irrigate crops.`,
+        remainingMs: 2000,
+      },
+    };
+  }
+
+  if (action.type === "REMOVE_IRRIGATION") {
+    if (tile.terrain !== TERRAIN.IRRIGATION_CHANNEL || tile.irrigation === null) {
+      return transitionGameState(state, {
+        type: "FEEDBACK",
+        message: "There is no irrigation channel on that tile.",
       });
     }
 
     const tiles = state.tiles.slice();
     tiles[tileIndex] = {
       ...tile,
-      terrain: TERRAIN.IRRIGATION_CHANNEL,
-      irrigation: {
-        connected: false,
-        waterPerSecond: state.level.irrigation.waterPerSecond,
-      },
+      terrain: tile.irrigation.baseTerrain,
+      irrigation: null,
     };
-    const connectedTiles = recomputeIrrigationConnections(tiles);
-    const placedChannel = connectedTiles[tileIndex];
     return {
       ...state,
-      tiles: connectedTiles,
-      water: {
-        ...state.water,
-        available: state.water.available - state.level.irrigation.setupCost,
-      },
+      tiles: recomputeIrrigationConnections(tiles),
       feedback: {
-        message: placedChannel.irrigation.connected
-          ? "Channel placed and connected to the water source."
-          : "Channel placed. Extend it to a water source to irrigate crops.",
+        message: "Channel removed. No setup water is refunded.",
         remainingMs: 2000,
       },
     };

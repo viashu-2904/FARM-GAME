@@ -63,6 +63,32 @@
               <small id="irrigation-cost" class="tool-cost"></small>
             </button>
             <button type="button" data-tool="harvest" aria-pressed="false" disabled>3 · Harvest</button>
+            <button
+              type="button"
+              data-tool="remove"
+              aria-label="4 · Remove channel. No setup water is refunded."
+              title="Remove a channel; no setup water is refunded."
+              aria-pressed="false"
+              disabled
+            >
+              <span>4 · Remove</span>
+              <small class="tool-cost">No refund</small>
+            </button>
+          </div>
+          <div
+            id="irrigation-pattern-controls"
+            class="irrigation-pattern-controls"
+            role="group"
+            aria-label="Irrigation placement pattern"
+            hidden
+          >
+            <span class="pattern-label">Pattern</span>
+            <button type="button" data-irrigation-pattern="single" aria-pressed="true" disabled>Single tile</button>
+            <button type="button" data-irrigation-pattern="route" aria-pressed="false" disabled>Route</button>
+            <small id="irrigation-preview" class="irrigation-preview" aria-live="polite">Hover a tile to preview the pattern and cost.</small>
+            <small class="irrigation-help">
+              Orthogonal flow waters crops beside connected channels; blocked or occupied tiles stop routes.
+            </small>
           </div>
           <div class="system-controls">
             <button id="primary-control" type="button">Start level</button>
