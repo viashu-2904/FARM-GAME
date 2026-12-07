@@ -23,8 +23,10 @@
           id="game-canvas"
           width="960"
           height="540"
+          tabindex="0"
           role="img"
-          aria-label="Farm board showing terrain, crops, and irrigation channels"
+          aria-describedby="game-instructions"
+          aria-label="Interactive farm board. Use arrow keys to select a tile and Enter to use the selected tool."
         >
           Canvas is not supported by this browser.
         </canvas>
@@ -40,6 +42,20 @@
           </p>
         </div>
         <div class="game-controls">
+          <div class="crop-palette" role="group" aria-label="Choose a crop">
+            <button type="button" data-crop="turnip" aria-pressed="true">
+              <span class="crop-swatch" aria-hidden="true"></span>
+              <span class="crop-copy"><span class="crop-name">Turnip</span><small class="crop-details"></small></span>
+            </button>
+            <button type="button" data-crop="bean" aria-pressed="false">
+              <span class="crop-swatch" aria-hidden="true"></span>
+              <span class="crop-copy"><span class="crop-name">Bean</span><small class="crop-details"></small></span>
+            </button>
+            <button type="button" data-crop="melon" aria-pressed="false">
+              <span class="crop-swatch" aria-hidden="true"></span>
+              <span class="crop-copy"><span class="crop-name">Melon</span><small class="crop-details"></small></span>
+            </button>
+          </div>
           <div class="tool-controls" role="group" aria-label="Plot actions">
             <button type="button" data-tool="plant" aria-pressed="true" disabled>1 · Plant</button>
             <button type="button" data-tool="irrigate" aria-pressed="false" disabled>2 · Channel</button>

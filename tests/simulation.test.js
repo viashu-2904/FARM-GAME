@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderGame } from "../src/rendering/canvas-renderer.js";
+import { CROP_DEFINITIONS } from "../src/levels/crops.js";
 import { applyPlayerAction, advanceSimulation } from "../src/simulation/rules.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "../src/state/game-state.js";
 
@@ -25,8 +26,8 @@ test("fixed simulation steps advance timer, crop growth, and hazards determinist
   assert.equal(state.hazards.count, 1);
   assert.equal(state.hazards.elapsedMs, 0);
   const crop = state.tiles.find((tile) => tile.id === "tile-2-1").crop;
-  assert.equal(crop.growthMs, crop.requiredGrowthMs);
-  assert.ok(Math.abs(state.water.available - 18) < 1e-8);
+  assert.equal(crop.growthMs, CROP_DEFINITIONS[crop.type].growthDurationMs);
+  assert.ok(Math.abs(state.water.available - 17.5) < 1e-8);
 });
 
 test("pausing freezes timer and crop growth; timeout produces a terminal outcome", () => {

@@ -1,6 +1,11 @@
 import { GAME_PHASE, transitionGameState } from "../state/game-state.js";
 import { TERRAIN } from "../levels/campaign.js";
 import {
+  DEFAULT_CROP_ID,
+  getCropDefinition,
+  isCropAvailable,
+} from "../levels/crops.js";
+import {
   canPlaceIrrigationChannel,
   canPlantOnTile,
   isCropConnectedToWater,
@@ -9,10 +14,36 @@ import {
 
 /**
  * @typedef {"PLANT" | "IRRIGATE" | "HARVEST"} PlayerActionType
- * @typedef {{ type: PlayerActionType, tileId: string }} PlayerAction
+ * @typedef {{ type: PlayerActionType, tileId: string, cropId?: string | null }} PlayerAction
  */
 
 const TILE_ACTIONS = new Set(["PLANT", "IRRIGATE", "HARVEST"]);
+
+export function getCropPlacementError(state, tile, cropId) {
+  if (!cropId) {
+    return "Select a crop before planting.";
+  }
+  const definition = getCropDefinition(cropId);
+  if (definition === null) {
+    return "That crop is not recognized.";
+  }
+  if (!isCropAvailable(cropId, state.level.id)) {
+    return `${definition.name} is not available in this level.`;
+  }
+  if (tile === null || tile === undefined) {
+    return "That point is outside the farm grid.";
+  }
+  if (tile.crop !== null || tile.irrigation !== null) {
+    return "That tile is occupied by a crop or irrigation channel.";
+  }
+  if (!canPlantOnTile(tile)) {
+    return `Crops cannot be planted on ${tile.terrain} terrain.`;
+  }
+  if (state.seeds.available < definition.seedCost) {
+    return `Not enough seeds to plant ${definition.name}.`;
+  }
+  return null;
+}
 
 /**
  * Apply one player command. Commands outside PLAYING, on invalid tiles, or
@@ -36,30 +67,34 @@ export function applyPlayerAction(state, action) {
   const tile = state.tiles[tileIndex];
 
   if (action.type === "PLANT") {
-    if (tile.crop !== null || tile.irrigation !== null) {
+    const cropId = action.cropId === undefined ? DEFAULT_CROP_ID : action.cropId;
+    const placementError = getCropPlacementError(state, tile, cropId);
+    if (placementError !== null) {
       return transitionGameState(state, {
         type: "FEEDBACK",
-        message: "That tile is occupied by a crop or irrigation channel.",
-      });
-    }
-    if (!canPlantOnTile(tile)) {
-      return transitionGameState(state, {
-        type: "FEEDBACK",
-        message: `Crops cannot be planted on ${tile.terrain} terrain.`,
+        message: placementError,
       });
     }
 
+    const cropDefinition = getCropDefinition(cropId);
     const tiles = state.tiles.slice();
     tiles[tileIndex] = {
       ...tile,
       crop: {
-        type: state.level.crop.type,
+        type: cropDefinition.id,
         growthMs: 0,
-        requiredGrowthMs: state.level.crop.growthMs,
-        scoreValue: state.level.crop.scoreValue,
+        droughtMs: 0,
       },
     };
-    return { ...state, tiles, feedback: null };
+    return {
+      ...state,
+      tiles,
+      seeds: {
+        ...state.seeds,
+        available: state.seeds.available - cropDefinition.seedCost,
+      },
+      feedback: null,
+    };
   }
 
   if (action.type === "IRRIGATE") {
@@ -115,7 +150,11 @@ export function applyPlayerAction(state, action) {
       message: "There is no crop on that tile to harvest.",
     });
   }
-  if (tile.crop.growthMs < tile.crop.requiredGrowthMs) {
+  const cropDefinition = getCropDefinition(tile.crop.type);
+  if (cropDefinition === null) {
+    throw new RangeError(`Unknown planted crop: ${tile.crop.type}`);
+  }
+  if (tile.crop.growthMs < cropDefinition.growthDurationMs) {
     return transitionGameState(state, {
       type: "FEEDBACK",
       message: "That crop is not ripe yet.",
@@ -124,7 +163,7 @@ export function applyPlayerAction(state, action) {
 
   if (action.type === "HARVEST") {
     const tiles = state.tiles.slice();
-    const score = state.score + tile.crop.scoreValue;
+    const score = state.score + cropDefinition.scoreValue;
     tiles[tileIndex] = { ...tile, crop: null };
     const nextState = { ...state, tiles, score, feedback: null };
     return score >= state.level.targetScore
@@ -164,23 +203,69 @@ export function advanceSimulation(state, deltaMs) {
   const hazardElapsedMs = state.hazards.elapsedMs + elapsedMs;
   const hazardsThisStep = Math.floor(hazardElapsedMs / state.level.hazard.intervalMs);
   const waterLostToHazards = hazardsThisStep * state.level.hazard.waterLoss;
-  const waterAvailable = Math.max(
+  let waterAvailable = Math.max(
     0,
     state.water.available - irrigationUse - waterLostToHazards,
   );
-  const tiles = state.tiles.map((tile) => {
-    if (
-      tile.crop === null
-      || !isCropConnectedToWater(tile, state.tiles)
-      || waterAvailable <= 0
-    ) {
+  const cropWork = state.tiles.map((tile) => {
+    if (tile.crop === null) {
+      return null;
+    }
+    const definition = getCropDefinition(tile.crop.type);
+    if (definition === null) {
+      throw new RangeError(`Unknown planted crop: ${tile.crop.type}`);
+    }
+    const growthMs = Math.min(
+      elapsedMs,
+      Math.max(0, definition.growthDurationMs - tile.crop.growthMs),
+    );
+    const connected = isCropConnectedToWater(tile, state.tiles);
+    const waterRate = definition.waterPerGrowthCycle / definition.growthDurationMs;
+    return {
+      definition,
+      growthMs,
+      connected,
+      waterDemand: connected ? growthMs * waterRate : 0,
+    };
+  });
+  const totalCropWaterDemand = cropWork.reduce(
+    (total, work) => total + (work?.waterDemand || 0),
+    0,
+  );
+  const cropWaterUsed = Math.min(waterAvailable, totalCropWaterDemand);
+  const wateringRatio = totalCropWaterDemand > 0
+    ? cropWaterUsed / totalCropWaterDemand
+    : 0;
+  waterAvailable -= cropWaterUsed;
+  const tiles = state.tiles.map((tile, index) => {
+    const work = cropWork[index];
+    if (tile.crop === null || work === null) {
       return tile;
     }
+
+    const wateredGrowthMs = work.connected ? work.growthMs * wateringRatio : 0;
+    const dryGrowthWindowMs = work.growthMs - wateredGrowthMs;
+    const droughtGrowthMs = wateredGrowthMs > 0
+      ? Math.min(dryGrowthWindowMs, work.definition.droughtToleranceMs)
+      : Math.min(
+        work.growthMs,
+        Math.max(0, work.definition.droughtToleranceMs - tile.crop.droughtMs),
+      );
+    const droughtMs = wateredGrowthMs > 0
+      ? Math.min(work.definition.droughtToleranceMs, dryGrowthWindowMs)
+      : Math.min(
+        work.definition.droughtToleranceMs,
+        tile.crop.droughtMs + work.growthMs,
+      );
     return {
       ...tile,
       crop: {
         ...tile.crop,
-        growthMs: Math.min(tile.crop.requiredGrowthMs, tile.crop.growthMs + elapsedMs),
+        growthMs: Math.min(
+          work.definition.growthDurationMs,
+          tile.crop.growthMs + wateredGrowthMs + droughtGrowthMs,
+        ),
+        droughtMs,
       },
     };
   });

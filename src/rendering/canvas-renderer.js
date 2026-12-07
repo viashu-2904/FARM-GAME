@@ -5,6 +5,7 @@ import {
   getTileBounds,
 } from "./board-layout.js";
 import { TERRAIN } from "../levels/campaign.js";
+import { getCropDefinition, getCropVisualStage } from "../levels/crops.js";
 import { canPlaceIrrigationChannel, canPlantOnTile, getOrthogonalNeighbors, isRoutableTile } from "../simulation/placement.js";
 
 const PHASE_LABELS = Object.freeze({
@@ -35,7 +36,38 @@ const TERRAIN_DEBUG_LABELS = Object.freeze({
   [TERRAIN.OBSTACLE]: "BLOCK",
 });
 
-export function renderGame(context, state, viewport, debugOverlay = false) {
+function drawCrop(context, bounds, definition, growthMs, alpha = 1) {
+  const stage = getCropVisualStage(definition, growthMs);
+  const centerX = bounds.left + bounds.width / 2;
+  const centerY = bounds.top + bounds.height / 2;
+
+  context.globalAlpha = alpha;
+  context.fillStyle = stage.leafColor;
+  for (let leaf = 0; leaf < stage.leafCount; leaf += 1) {
+    const angle = (leaf / stage.leafCount) * Math.PI * 2;
+    const leafX = centerX + Math.cos(angle) * stage.radius * 0.55;
+    const leafY = centerY + Math.sin(angle) * stage.radius * 0.55;
+    context.beginPath();
+    context.ellipse(
+      leafX,
+      leafY,
+      stage.radius * 0.65,
+      stage.radius * 0.38,
+      angle,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
+  }
+
+  context.fillStyle = stage.produceColor;
+  context.beginPath();
+  context.arc(centerX, centerY, stage.radius * 0.58, 0, Math.PI * 2);
+  context.fill();
+  context.globalAlpha = 1;
+}
+
+export function renderGame(context, state, viewport, debugOverlay = false, placementPreview = null) {
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, viewport.backingWidth, viewport.backingHeight);
   context.fillStyle = "#203327";
@@ -130,11 +162,12 @@ export function renderGame(context, state, viewport, debugOverlay = false) {
   for (const tile of state.tiles) {
     const bounds = getTileBounds(tile, state.level);
     if (tile.crop !== null) {
-      const progress = tile.crop.growthMs / tile.crop.requiredGrowthMs;
-      context.fillStyle = progress >= 1 ? "#d9c35a" : "#8fba63";
-      context.beginPath();
-      context.arc(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, 14 + progress * 8, 0, Math.PI * 2);
-      context.fill();
+      const definition = getCropDefinition(tile.crop.type);
+      if (definition === null) {
+        throw new RangeError(`Unknown planted crop: ${tile.crop.type}`);
+      }
+      const progress = tile.crop.growthMs / definition.growthDurationMs;
+      drawCrop(context, bounds, definition, tile.crop.growthMs);
       context.fillStyle = "#d8e6bd";
       context.fillRect(bounds.left + 8, bounds.top + bounds.height - 10, (bounds.width - 16) * progress, 3);
     }
@@ -163,6 +196,37 @@ export function renderGame(context, state, viewport, debugOverlay = false) {
         ? `LINK:${tile.irrigation.connected ? "ON" : "OFF"}`
         : `CELL:${canPlantOnTile(tile) || canPlaceIrrigationChannel(tile) ? "OPEN" : "BLOCKED"}`;
       context.fillText(diagnostic, bounds.left + 5, bounds.top + 40);
+    }
+  }
+
+  if (placementPreview !== null) {
+    const tile = state.tiles.find((candidate) => candidate.id === placementPreview.tileId);
+    if (tile !== undefined) {
+      const bounds = getTileBounds(tile, state.level);
+      const valid = placementPreview.valid === true;
+      context.fillStyle = placementPreview.valid === null
+        ? "rgb(245 240 215 / 10%)"
+        : valid
+          ? "rgb(143 204 103 / 18%)"
+          : "rgb(220 91 91 / 20%)";
+      context.fillRect(bounds.left, bounds.top, bounds.width, bounds.height);
+
+      if (placementPreview.cropId !== null) {
+        const definition = getCropDefinition(placementPreview.cropId);
+        if (definition !== null) {
+          drawCrop(context, bounds, definition, 0, 0.55);
+        }
+      }
+
+      context.strokeStyle = placementPreview.valid === null
+        ? "#f5f0d7"
+        : valid
+          ? "#b9d389"
+          : "#e8877c";
+      context.lineWidth = 3;
+      context.setLineDash(placementPreview.keyboard ? [6, 4] : []);
+      context.strokeRect(bounds.left + 2, bounds.top + 2, bounds.width - 4, bounds.height - 4);
+      context.setLineDash([]);
     }
   }
 

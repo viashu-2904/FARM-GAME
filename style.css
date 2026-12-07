@@ -72,6 +72,7 @@ h1 {
 
 .game-stage {
   display: grid;
+  container-type: size;
   min-width: 0;
   min-height: 0;
   place-items: center;
@@ -89,6 +90,18 @@ h1 {
   outline-offset: -1px;
   background: #203327;
   box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 24%);
+  touch-action: none;
+}
+
+@supports (width: 1cqw) {
+  #game-canvas {
+    width: min(100%, 960px, 177.7777778cqh);
+  }
+}
+
+#game-canvas:focus-visible {
+  outline: 3px solid #e2c868;
+  outline-offset: 2px;
 }
 
 .game-status {
@@ -110,6 +123,7 @@ h1 {
 }
 
 .game-controls,
+.crop-palette,
 .tool-controls,
 .system-controls {
   display: flex;
@@ -118,7 +132,42 @@ h1 {
 }
 
 .game-controls {
-  justify-content: end;
+  display: grid;
+  justify-items: end;
+  gap: 0.45rem;
+}
+
+.crop-palette button {
+  display: flex;
+  min-width: 8.5rem;
+  align-items: center;
+  gap: 0.45rem;
+  text-align: left;
+}
+
+.crop-swatch {
+  width: 0.8rem;
+  height: 0.8rem;
+  flex: 0 0 0.8rem;
+  border: 1px solid rgb(245 240 215 / 60%);
+  border-radius: 50%;
+  background: var(--crop-color, #8fba63);
+}
+
+.crop-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.crop-details {
+  color: #c4cbbd;
+  font-size: 0.66rem;
+  line-height: 1.15;
+}
+
+.crop-palette button:disabled {
+  opacity: 0.45;
 }
 
 button {
@@ -165,7 +214,19 @@ button:disabled {
   }
 
   .game-controls {
-    justify-content: start;
+    justify-items: start;
+    width: 100%;
+  }
+
+  .crop-palette {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .crop-palette button {
+    min-width: 0;
+    padding-inline: 0.35rem;
   }
 
   .game-header {
@@ -181,6 +242,10 @@ button:disabled {
     padding: 0.35rem 0.5rem;
     font-size: 0.72rem;
   }
+
+  .crop-details {
+    font-size: 0.6rem;
+  }
 }
 
 @media (max-width: 420px) {
@@ -191,5 +256,60 @@ button:disabled {
 
   .season-label {
     margin: 0;
+  }
+}
+
+@media (max-height: 420px) {
+  .game-shell {
+    gap: 0.25rem;
+    padding: 0.4rem;
+  }
+
+  .game-header {
+    align-items: center;
+  }
+
+  .eyebrow,
+  .season-label,
+  .status-copy .game-instructions {
+    display: none;
+  }
+
+  h1 {
+    font-size: 1.2rem;
+  }
+
+  .game-status {
+    gap: 0.25rem;
+    font-size: 0.65rem;
+  }
+
+  .game-controls {
+    gap: 0.25rem;
+  }
+
+  .crop-palette {
+    gap: 0.25rem;
+  }
+
+  .crop-palette button {
+    min-height: 1.75rem;
+    padding: 0.2rem 0.3rem;
+  }
+
+  .crop-swatch {
+    width: 0.6rem;
+    height: 0.6rem;
+    flex-basis: 0.6rem;
+  }
+
+  .crop-details {
+    font-size: 0.55rem;
+  }
+
+  button {
+    min-height: 1.75rem;
+    padding: 0.2rem 0.35rem;
+    font-size: 0.68rem;
   }
 }

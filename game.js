@@ -2,7 +2,16 @@ import { getTileAtPointer, createTileAction } from "./src/input/controls.js";
 import { renderGame } from "./src/rendering/canvas-renderer.js";
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from "./src/rendering/board-layout.js";
 import { fitCanvasToViewport } from "./src/rendering/fit-canvas.js";
-import { advanceSimulation, applyPlayerAction } from "./src/simulation/rules.js";
+import {
+  advanceSimulation,
+  applyPlayerAction,
+  getCropPlacementError,
+} from "./src/simulation/rules.js";
+import {
+  CROP_DEFINITIONS,
+  DEFAULT_CROP_ID,
+  isCropAvailable,
+} from "./src/levels/crops.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "./src/state/game-state.js";
 import { updateHud } from "./src/ui/hud.js";
 
@@ -19,12 +28,19 @@ const elements = {
   restart: document.querySelector("#restart-control"),
   debug: document.querySelector("#debug-control"),
   tools: [...document.querySelectorAll("[data-tool]")],
+  crops: [...document.querySelectorAll("[data-crop]")],
 };
 
 if (
   !canvas
   || !context
   || Object.values(elements).some((element) => element === null)
+  || elements.crops.length !== Object.keys(CROP_DEFINITIONS).length
+  || elements.crops.some((button) => (
+    !button.querySelector(".crop-name")
+    || !button.querySelector(".crop-details")
+    || !button.querySelector(".crop-swatch")
+  ))
 ) {
   throw new Error("Farm Tactician requires its Canvas and application controls.");
 }
@@ -33,7 +49,11 @@ const eventController = new AbortController();
 const resizeObserver = new ResizeObserver(resizeCanvas);
 let state = createInitialGameState();
 let selectedTool = "plant";
+let selectedCropId = DEFAULT_CROP_ID;
 let viewport = null;
+let previewTileId = null;
+let keyboardCursor = { row: 2, column: 1 };
+let keyboardCursorActive = false;
 let animationFrameId = 0;
 let lastTimestamp = null;
 let accumulator = 0;
@@ -47,8 +67,10 @@ function refreshHud() {
     state.score,
     Math.ceil(state.timer.remainingMs / 1000),
     state.water.available.toFixed(1),
+    state.seeds.available,
     state.feedback?.message || "",
     selectedTool,
+    selectedCropId,
     debugOverlay,
   ].join("|");
   if (signature === lastHudSignature) {
@@ -56,7 +78,7 @@ function refreshHud() {
   }
 
   lastHudSignature = signature;
-  updateHud(state, selectedTool, elements, debugOverlay);
+  updateHud(state, selectedTool, selectedCropId, elements, debugOverlay);
 }
 
 function setGameState(nextState) {
@@ -65,11 +87,41 @@ function setGameState(nextState) {
   }
 
   const phaseChanged = state.phase !== nextState.phase;
+  const levelChanged = state.levelIndex !== nextState.levelIndex;
   state = nextState;
+  if (levelChanged && !isCropAvailable(selectedCropId, state.level.id)) {
+    selectedCropId = DEFAULT_CROP_ID;
+  }
+  if (
+    state.phase === GAME_PHASE.PLAYING
+    && phaseChanged
+    && selectedCropId !== null
+    && previewTileId === null
+  ) {
+    previewTileId = `tile-${keyboardCursor.row}-${keyboardCursor.column}`;
+  }
   if (phaseChanged) {
     accumulator = 0;
   }
   refreshHud();
+}
+
+function getPlacementPreview() {
+  if (state.phase !== GAME_PHASE.PLAYING || previewTileId === null) {
+    return null;
+  }
+
+  const tile = state.tiles.find((candidate) => candidate.id === previewTileId);
+  if (!tile) {
+    return null;
+  }
+  const cropId = selectedTool === "plant" ? selectedCropId : null;
+  return {
+    tileId: previewTileId,
+    cropId,
+    valid: cropId === null ? null : getCropPlacementError(state, tile, cropId) === null,
+    keyboard: keyboardCursorActive,
+  };
 }
 
 function resizeCanvas() {
@@ -112,12 +164,13 @@ function frame(timestamp) {
   }
 
   if (viewport) {
-    renderGame(context, state, viewport, debugOverlay);
+    renderGame(context, state, viewport, debugOverlay, getPlacementPreview());
   }
   animationFrameId = window.requestAnimationFrame(frame);
 }
 
-function handlePrimaryControl() {
+function handlePrimaryControl(event) {
+  const startingLevel = state.phase === GAME_PHASE.MENU;
   const eventByPhase = {
     [GAME_PHASE.MENU]: "START",
     [GAME_PHASE.PAUSED]: "RESUME",
@@ -128,11 +181,14 @@ function handlePrimaryControl() {
   const type = eventByPhase[state.phase];
   if (type) {
     setGameState(transitionGameState(state, { type }));
+    if (startingLevel && event.detail === 0) {
+      canvas.focus({ preventScroll: true });
+    }
   }
 }
 
 function handlePointerDown(event) {
-  if (state.phase !== GAME_PHASE.PLAYING) {
+  if (event.button !== 0 || state.phase !== GAME_PHASE.PLAYING) {
     return;
   }
 
@@ -143,6 +199,8 @@ function handlePointerDown(event) {
     state.level,
     state.tiles,
   );
+  previewTileId = tileId;
+  keyboardCursorActive = false;
   if (tileId === null) {
     setGameState(transitionGameState(state, {
       type: "FEEDBACK",
@@ -151,10 +209,77 @@ function handlePointerDown(event) {
     return;
   }
 
+  const tile = state.tiles.find((candidate) => candidate.id === tileId);
+  keyboardCursor = { row: tile.row, column: tile.column };
   const action = createTileAction(selectedTool, tileId);
-  if (action) {
-    setGameState(applyPlayerAction(state, action));
+  if (action !== null) {
+    const playerAction = action.type === "PLANT"
+      ? { ...action, cropId: selectedCropId }
+      : action;
+    const nextState = applyPlayerAction(state, playerAction);
+    if (action.type === "PLANT" && nextState !== state && nextState.tiles.some(
+      (candidate) => candidate.id === tileId && candidate.crop !== null,
+    )) {
+      previewTileId = null;
+    }
+    setGameState(nextState);
   }
+}
+
+function handlePointerMove(event) {
+  if (state.phase !== GAME_PHASE.PLAYING) {
+    return;
+  }
+  keyboardCursorActive = false;
+  previewTileId = getTileAtPointer(
+    canvas,
+    event.clientX,
+    event.clientY,
+    state.level,
+    state.tiles,
+  );
+}
+
+function handlePointerLeave() {
+  if (!keyboardCursorActive) {
+    previewTileId = null;
+  }
+}
+
+function handleCropSelection(cropId) {
+  if (
+    ![GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase)
+    || !isCropAvailable(cropId, state.level.id)
+  ) {
+    return;
+  }
+  selectedCropId = selectedCropId === cropId ? null : cropId;
+  if (selectedCropId !== null) {
+    selectedTool = "plant";
+    if (state.phase === GAME_PHASE.PLAYING && previewTileId === null) {
+      previewTileId = `tile-${keyboardCursor.row}-${keyboardCursor.column}`;
+    }
+  } else {
+    previewTileId = null;
+  }
+  refreshHud();
+}
+
+function performSelectedAction(tileId) {
+  const action = createTileAction(selectedTool, tileId);
+  if (action === null) {
+    return;
+  }
+  const playerAction = action.type === "PLANT"
+    ? { ...action, cropId: selectedCropId }
+    : action;
+  const nextState = applyPlayerAction(state, playerAction);
+  if (action.type === "PLANT" && nextState !== state && nextState.tiles.some(
+    (candidate) => candidate.id === tileId && candidate.crop !== null,
+  )) {
+    previewTileId = null;
+  }
+  setGameState(nextState);
 }
 
 function handleKeyDown(event) {
@@ -163,6 +288,37 @@ function handleKeyDown(event) {
   }
 
   const key = event.key.toLowerCase();
+  if (event.target === canvas && state.phase === GAME_PHASE.PLAYING) {
+    const movement = {
+      arrowup: { row: -1, column: 0 },
+      arrowdown: { row: 1, column: 0 },
+      arrowleft: { row: 0, column: -1 },
+      arrowright: { row: 0, column: 1 },
+    }[key];
+    if (movement) {
+      event.preventDefault();
+      keyboardCursor = {
+        row: Math.max(0, Math.min(state.level.rows - 1, keyboardCursor.row + movement.row)),
+        column: Math.max(0, Math.min(state.level.columns - 1, keyboardCursor.column + movement.column)),
+      };
+      previewTileId = `tile-${keyboardCursor.row}-${keyboardCursor.column}`;
+      keyboardCursorActive = true;
+      return;
+    }
+    if (key === "enter" || key === " ") {
+      event.preventDefault();
+      performSelectedAction(`tile-${keyboardCursor.row}-${keyboardCursor.column}`);
+      return;
+    }
+  }
+
+  if (key === "escape" && selectedCropId !== null) {
+    event.preventDefault();
+    selectedCropId = null;
+    refreshHud();
+    return;
+  }
+
   if (key === "d") {
     event.preventDefault();
     debugOverlay = !debugOverlay;
@@ -214,7 +370,18 @@ for (const button of elements.tools) {
     }
   }, { signal: eventController.signal });
 }
+for (const button of elements.crops) {
+  button.addEventListener("click", () => {
+    handleCropSelection(button.dataset.crop);
+  }, { signal: eventController.signal });
+}
 canvas.addEventListener("pointerdown", handlePointerDown, {
+  signal: eventController.signal,
+});
+canvas.addEventListener("pointermove", handlePointerMove, {
+  signal: eventController.signal,
+});
+canvas.addEventListener("pointerleave", handlePointerLeave, {
   signal: eventController.signal,
 });
 window.addEventListener("keydown", handleKeyDown, { signal: eventController.signal });

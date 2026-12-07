@@ -4,7 +4,7 @@ import { recomputeIrrigationConnections } from "../simulation/placement.js";
 /**
  * @typedef {"MENU" | "PLAYING" | "PAUSED" | "LEVEL_WON" | "LEVEL_LOST" | "CAMPAIGN_COMPLETE"} GamePhase
  * @typedef {"soil" | "fertile-soil" | "dry" | "water-source" | "irrigation-channel" | "boundary" | "obstacle"} TerrainType
- * @typedef {{ type: string, growthMs: number, requiredGrowthMs: number, scoreValue: number }} Crop
+ * @typedef {{ type: string, growthMs: number, droughtMs: number }} Crop
  * @typedef {{ connected: boolean, waterPerSecond: number }} Irrigation
  * @typedef {{ id: string, row: number, column: number, terrain: TerrainType, crop: Crop | null, irrigation: Irrigation | null }} Tile
  * @typedef {{ available: number, capacity: number }} WaterState
@@ -28,12 +28,14 @@ import { recomputeIrrigationConnections } from "../simulation/placement.js";
  *   targetScore: number,
  *   startingWater: number,
  *   waterCapacity: number,
+ *   startingSeeds: number,
+ *   seedCapacity: number,
  *   irrigation: { setupCost: number, waterPerSecond: number },
- *   crop: { type: string, growthMs: number, scoreValue: number },
  *   hazard: { intervalMs: number, waterLoss: number }
  * }} level
  * @property {Tile[]} tiles
  * @property {WaterState} water
+ * @property {{ available: number, capacity: number }} seeds
  * @property {TimerState} timer
  * @property {HazardState} hazards
  * @property {number} score
@@ -82,6 +84,10 @@ function createLevelState(levelIndex, phase) {
     water: {
       available: level.startingWater,
       capacity: level.waterCapacity,
+    },
+    seeds: {
+      available: level.startingSeeds,
+      capacity: level.seedCapacity,
     },
     timer: {
       elapsedMs: 0,

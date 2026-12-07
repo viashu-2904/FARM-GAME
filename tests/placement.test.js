@@ -96,10 +96,10 @@ test("channels route orthogonally from sources and cannot cross obstacles", () =
   assert.equal(blockedRoute.tiles.find((tile) => tile.id === "tile-1-3").terrain, TERRAIN.OBSTACLE);
 
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-4" });
-  for (let step = 0; step < 20; step += 1) {
+  for (let step = 0; step < 80; step += 1) {
     state = advanceSimulation(state, 50);
   }
-  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-4").crop.growthMs, 0);
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-4").crop.growthMs, 500);
 });
 
 test("placement predicates block occupied and non-farm tiles", () => {

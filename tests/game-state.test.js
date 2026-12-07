@@ -31,6 +31,7 @@ test("restart clears run state and creates a fresh playing level", () => {
   assert.equal(restarted.timer.elapsedMs, 0);
   assert.equal(restarted.timer.remainingMs, restarted.level.durationMs);
   assert.equal(restarted.water.available, restarted.level.startingWater);
+  assert.equal(restarted.seeds.available, restarted.level.startingSeeds);
   assert.equal(restarted.hazards.count, 0);
   assert.deepEqual(restarted.tiles, createInitialGameState().tiles);
   assert.ok(restarted.tiles.every((tile) => tile.crop === null));

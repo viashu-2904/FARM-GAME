@@ -12,8 +12,8 @@ there is no bundler, so a build step is not required.
 ## Running and testing the shell
 
 Install Node.js, then run `npm run dev` from the project root and open
-`http://127.0.0.1:4173`. Run the Canvas viewport, coordinate conversion,
-placement, state-transition, and simulation unit tests with `npm test`.
+`http://127.0.0.1:4173`. Run the Canvas viewport, coordinate conversion, crop-data, placement,
+state-transition, and simulation unit tests with `npm test`.
 The Canvas uses a logical resolution of 960×540 and scales uniformly into the
 available stage; its backing bitmap follows the display size and device pixel
 ratio for crisp rendering.
@@ -30,6 +30,7 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/simulation/rules.js` | Player action rules and deterministic timer, growth, water, and hazard updates |
 | `src/simulation/placement.js` | Placement eligibility, orthogonal irrigation routing, and crop connectivity |
 | `src/levels/campaign.js` | Four provisional level configurations and objectives |
+| `src/levels/crops.js` | Data-driven crop costs, growth, water/drought rules, visual stages, and level availability |
 | `src/rendering/board-layout.js` | Logical grid geometry, bounds, and grid/canvas coordinate conversion |
 | `src/rendering/canvas-renderer.js` | Read-only Canvas rendering from current game state |
 | `src/rendering/fit-canvas.js` | Uniform viewport fit calculation |
@@ -50,6 +51,16 @@ neighbors; source, dry, boundary, obstacle, and occupied cells cannot hold a
 crop or channel.
 Press **D** or use the debug toggle to inspect cell coordinates, placement
 eligibility, occupancy, and channel connectivity.
+
+The crop palette shows seed cost, water use per full growth cycle, and yield.
+Crop definitions supply growth time, drought tolerance, visual stages, score,
+and level availability. Water use is proportional to crop growth while
+irrigated; a crop can grow without irrigation only for its configured drought
+tolerance, after which it stalls until watered. The starting seed stock limits
+planting, and locked crops are disabled until their first available level.
+Mouse/touch selects and plants crops; keyboard users can select palette buttons,
+focus the board, move with arrows, and plant with **Enter**. **Escape** clears
+the selected crop.
 
 ## Four-level campaign mapping
 
@@ -105,6 +116,7 @@ campaign pair.
 - [x] Freeze gameplay while paused; block actions after pause/outcomes and reset cleanly.
 - [x] Model terrain, validate crop/channel placement, and block routes at obstacles.
 - [x] Share grid/screen conversions and enable tile placement diagnostics.
+- [x] Add data-driven crop profiles, seed-cost selection, placement preview, and keyboard planting.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.

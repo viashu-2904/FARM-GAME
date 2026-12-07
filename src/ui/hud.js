@@ -1,5 +1,10 @@
 import { GAME_PHASE } from "../state/game-state.js";
 import { CAMPAIGN_LEVELS } from "../levels/campaign.js";
+import {
+  CROP_DEFINITIONS,
+  getCropDefinition,
+  isCropAvailable,
+} from "../levels/crops.js";
 
 const TOOL_LABELS = Object.freeze({
   plant: "Plant",
@@ -7,11 +12,12 @@ const TOOL_LABELS = Object.freeze({
   harvest: "Harvest",
 });
 
-export function updateHud(state, selectedTool, elements, debugOverlay) {
+export function updateHud(state, selectedTool, selectedCropId, elements, debugOverlay) {
   const seconds = Math.ceil(state.timer.remainingMs / 1000);
+  const selectedCrop = selectedCropId === null ? null : getCropDefinition(selectedCropId);
   const statusByPhase = {
-    [GAME_PHASE.MENU]: `${state.level.name}: plant, irrigate, and harvest to reach ${state.level.targetScore} points.`,
-    [GAME_PHASE.PLAYING]: `Score ${state.score}/${state.level.targetScore} · Water ${state.water.available.toFixed(1)}/${state.water.capacity} · ${seconds}s`,
+    [GAME_PHASE.MENU]: `${state.level.name}: reach ${state.level.targetScore} points · Seeds ${state.seeds.available}/${state.seeds.capacity}`,
+    [GAME_PHASE.PLAYING]: `Score ${state.score}/${state.level.targetScore} · Seeds ${state.seeds.available}/${state.seeds.capacity} · Water ${state.water.available.toFixed(1)}/${state.water.capacity} · ${seconds}s`,
     [GAME_PHASE.PAUSED]: "Paused — the timer, crops, and hazards are frozen.",
     [GAME_PHASE.LEVEL_WON]: `Harvest secured! Final score: ${state.score}.`,
     [GAME_PHASE.LEVEL_LOST]: `Time ran out. Score: ${state.score}.`,
@@ -21,7 +27,7 @@ export function updateHud(state, selectedTool, elements, debugOverlay) {
   elements.status.textContent = statusByPhase[state.phase];
   elements.instructions.textContent = state.feedback?.message || (
     state.phase === GAME_PHASE.PLAYING
-      ? `Selected: ${TOOL_LABELS[selectedTool]}. Click a tile; P pauses, D toggles debug.`
+      ? `${selectedCrop ? `${selectedCrop.name} selected · ` : "No crop selected · "}${TOOL_LABELS[selectedTool]}. Click/tap a tile; focus the board and use arrows + Enter. Esc deselects; P pauses, D toggles debug.`
       : "Plant crops on soil, route channels from the water source, then harvest ripe crops."
   );
 
@@ -42,5 +48,33 @@ export function updateHud(state, selectedTool, elements, debugOverlay) {
   for (const button of elements.tools) {
     button.disabled = state.phase !== GAME_PHASE.PLAYING;
     button.setAttribute("aria-pressed", String(button.dataset.tool === selectedTool));
+  }
+
+  const cropSelectionEnabled = [GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase);
+  for (const button of elements.crops) {
+    const definition = getCropDefinition(button.dataset.crop);
+    if (definition === null) {
+      throw new Error(`Unknown crop palette entry: ${button.dataset.crop}`);
+    }
+
+    const available = isCropAvailable(definition.id, state.level.id);
+    const unlockLevel = CAMPAIGN_LEVELS.find((level) => definition.availableLevels.includes(level.id));
+    const seedLabel = definition.seedCost === 1 ? "seed" : "seeds";
+    const details = available
+      ? `${definition.seedCost} ${seedLabel} · ${definition.waterPerGrowthCycle.toFixed(1)} water/cycle · ${definition.growthDurationMs / 1000}s · ${definition.scoreValue} pts`
+      : `Unlocks ${unlockLevel?.name || "later"}`;
+    button.disabled = !cropSelectionEnabled || !available;
+    button.setAttribute("aria-pressed", String(definition.id === selectedCropId));
+    const accessibleDetails = available
+      ? `Costs ${definition.seedCost} ${seedLabel}, uses ${definition.waterPerGrowthCycle.toFixed(1)} water per growth cycle, grows in ${definition.growthDurationMs / 1000} seconds, and yields ${definition.scoreValue} points`
+      : details;
+    button.setAttribute("aria-label", `${definition.name}. ${accessibleDetails}.`);
+    button.title = button.getAttribute("aria-label");
+    button.querySelector(".crop-name").textContent = definition.name;
+    button.querySelector(".crop-details").textContent = details;
+    button.querySelector(".crop-swatch").style.setProperty(
+      "--crop-color",
+      definition.visualStages[0].produceColor,
+    );
   }
 }
