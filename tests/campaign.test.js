@@ -71,6 +71,18 @@ test("the four campaign levels have distinct, complete configurations", () => {
   assert.equal(CAMPAIGN_LEVELS[2].objective.targetScore, 52);
   assert.equal(CAMPAIGN_LEVELS[2].timer.enabled, false);
   assert.ok(CAMPAIGN_LEVELS[2].terrainMap[2].includes(TERRAIN.OBSTACLE));
+  assert.equal(CAMPAIGN_LEVELS[3].startingWater, 38);
+  assert.equal(CAMPAIGN_LEVELS[3].startingSeeds, 9);
+  assert.equal(CAMPAIGN_LEVELS[3].objective.targetScore, 66);
+  assert.deepEqual(CAMPAIGN_LEVELS[3].objective.requiredCrops, [
+    { cropId: "turnip", count: 1 },
+    { cropId: "bean", count: 2 },
+    { cropId: "melon", count: 1 },
+  ]);
+  assert.equal(CAMPAIGN_LEVELS[3].timer.durationMs, 42000);
+  assert.equal(CAMPAIGN_LEVELS[3].geometryShift.intervalMs, 15000);
+  assert.equal(CAMPAIGN_LEVELS[3].geometryShift.warningMs, 5000);
+  assert.match(CAMPAIGN_LEVELS[3].description, /Briefing:/);
   assert.equal(new Set(CAMPAIGN_LEVELS.map((level) => level.difficulty.label)).size, 4);
   assert.notDeepEqual(
     CAMPAIGN_LEVELS[1].geometryHazards[0].cells,

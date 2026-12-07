@@ -32,6 +32,19 @@ function startLevelThree() {
   return state;
 }
 
+function startLevelFour() {
+  let state = startLevelThree();
+  state = {
+    ...state,
+    score: state.level.objective.targetScore,
+    harvestedCrops: Object.fromEntries(
+      state.level.objective.requiredCrops.map(({ cropId, count }) => [cropId, count]),
+    ),
+  };
+  state = transitionGameState(state, { type: "WIN" });
+  return transitionGameState(state, { type: "ADVANCE" });
+}
+
 function runFixedSteps(state, durationMs) {
   for (let elapsed = 0; elapsed < durationMs; elapsed += 50) {
     state = advanceSimulation(state, 50);
@@ -216,6 +229,66 @@ test("the untimed ridge level advances hazards without timing out", () => {
   assert.equal(state.timer.remainingMs, 0);
   assert.ok(state.hazards.count > 0);
   assert.equal(state.outcome, null);
+});
+
+test("Level 4's south-bend mixed harvest survives a gate shift and wins with time to spare", () => {
+  let state = startLevelFour();
+  assert.equal(state.level.id, "final-harvest");
+  assert.equal(state.level.timer.durationMs, 42000);
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-1").terrain, "obstacle");
+
+  const route = getIrrigationPlacementPlan(state, "tile-4-2", "route");
+  assert.equal(route.error, null);
+  assert.equal(route.tileIds.length, 5);
+  assert.equal(route.waterCost, 15);
+  state = applyPlayerAction(state, {
+    type: "IRRIGATE_ROUTE",
+    tileId: "tile-4-2",
+  });
+  assert.ok(route.tileIds.every((tileId) => (
+    state.tiles.find((tile) => tile.id === tileId).irrigation.connected
+  )));
+
+  state = runFixedSteps(state, 4000);
+  const crops = [
+    ["tile-3-1", "turnip"],
+    ["tile-4-3", "bean"],
+    ["tile-5-0", "melon"],
+    ["tile-5-1", "bean"],
+  ];
+  for (const [tileId, cropId] of crops) {
+    state = applyPlayerAction(state, { type: "PLANT", tileId, cropId });
+    assert.notEqual(state.tiles.find((tile) => tile.id === tileId).crop, null);
+  }
+
+  state = runFixedSteps(state, 6000);
+  assert.equal(state.geometry.phaseIndex, 0);
+  assert.equal(state.geometry.elapsedMs, 10000);
+  state = runFixedSteps(state, 3000);
+  assert.ok(crops.every(([tileId]) => (
+    state.tiles.find((tile) => tile.id === tileId).crop.status === "mature"
+  )));
+
+  state = runFixedSteps(state, 2000);
+  assert.equal(state.geometry.shiftCount, 1);
+  assert.equal(state.geometry.phaseIndex, 1);
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-1").terrain, "soil");
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-4").terrain, "obstacle");
+  assert.ok(route.tileIds.every((tileId) => (
+    state.tiles.find((tile) => tile.id === tileId).irrigation.connected
+  )));
+  assert.equal(state.hazards.count, 1);
+  assert.ok(Math.abs(state.water.available - 1) < 1e-8);
+
+  for (const [tileId] of crops) {
+    state = applyPlayerAction(state, { type: "HARVEST", tileId });
+  }
+
+  assert.equal(state.phase, GAME_PHASE.LEVEL_WON);
+  assert.equal(state.score, 66);
+  assert.deepEqual(state.harvestedCrops, { turnip: 1, bean: 2, melon: 1 });
+  assert.equal(state.timer.remainingMs, 27000);
+  assert.ok(state.water.available >= 0);
 });
 
 test("rendering reads state without mutating it", () => {

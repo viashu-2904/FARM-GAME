@@ -53,9 +53,10 @@ The sound toggle opts into short synthesized effects; the help dialog documents
 mouse, touch, keyboard, irrigation, and crop rules.
 
 The campaign registry gives each level an independent grid, water source and
-budget, crop list, harvest-score objective, timer policy, geometry hazards, and
-difficulty tuning. Obstacles and dry terrain in the grid create level-specific
-routing constraints. A successful objective unlocks the following level;
+budget, crop list, score or mixed-harvest objective, timer policy, geometry
+hazards, and difficulty tuning. Obstacles and dry terrain in the grid create
+level-specific routing constraints. A successful objective unlocks the
+following level;
 level selection is disabled during an active or paused season, while unlocked
 levels remain replayable from the picker. Best scores and the highest unlocked
 level are retained in versioned local storage.
@@ -89,6 +90,24 @@ the longer path leaves less room for delays and the one-water levy every 20
 seconds. The starting channel irrigates only one empty plot, so extending the
 network is required to meet the mixed objective. There is no countdown, so the
 challenge is water and route planning rather than reflexes.
+
+Final Harvest is the campaign mastery challenge. It requires one Turnip, two
+Beans, and one Melon for 66 points, under a 42-second countdown with 38 water.
+Compared with Water's Edge's untimed three-crop objective, it adds a fourth
+harvest, a tighter water budget, and a shifting gate.
+The upper gate and east gate alternate every 15 seconds with a five-second
+warning; the five-channel lower route remains connected across the shift.
+Channels cost 3 water each to place, six connected channels use 0.15 water per
+second, and the water levy removes 1 every 12 seconds.
+
+Verified strategy: in the initial gate phase, place a Route ending at
+`tile-4-2`. It lays five channels for 15 water. Plant a Turnip at `tile-3-1`,
+a Bean at `tile-4-3`, a Melon at `tile-5-0`, and a second Bean at `tile-5-1`.
+Allow four seconds for setup, grow for nine seconds, then let the first gate
+shift occur at 15 seconds. All four crops are mature, the route remains
+connected, 1 water remains after the levy, and harvesting wins with 27 seconds
+left. Water accounting is 38 - 15 setup - 13.5 channel upkeep - 7.5 crop
+growth - 1 levy = 1. This strategy is exercised by the Level 4 simulation test.
 
 Pointer input uses primary `pointerdown` events, with touch's default follow-up
 behavior prevented; it does not register parallel click/touch handlers. With
@@ -148,16 +167,15 @@ total water cost.
 
 ## Four-level campaign mapping
 
-The original Level 1 and Level 2 source briefs were not present in the starting
-workspace. The supplied Level 2 and Level 3 requests define their challenges;
-the Level 4 mapping remains provisional until its original brief is available.
+The original source documents were not present in the starting workspace; the
+current Level 1–4 requests define the campaign roles and acceptance criteria.
 
-| Campaign level | Brief source | Provisional role |
+| Campaign level | Brief source | Role |
 | --- | --- | --- |
 | 1 — First Furrow | Original Level 1 | Onboard the player to the core farm loop and a simple harvest goal. |
 | 2 — Better Rows | Current Level 2 request | Add a telegraphed shifting gate and countdown to the crop/irrigation loop. |
 | 3 — Water's Edge | Current Level 3 request | Require a three-crop harvest and a deliberate choice between a shorter and longer water route. |
-| 4 — Final Harvest | Original Level 2 | Combine that brief's mechanics in a higher-pressure finale. |
+| 4 — Final Harvest | Current Level 4 request | Master the crop mix, constrained routing, shifting geometry, limited water, and strict countdown. |
 
 ## 25-phase delivery sequence
 
@@ -176,7 +194,7 @@ the Level 4 mapping remains provisional until its original brief is available.
 13. Implement the Level 1 objective and completion/retry flow.
 14. Implement Level 2's supplied shifting-geometry and countdown requirements.
 15. Implement Level 3's supplied mixed-crop objective and route trade-offs.
-16. Implement the Level 4 finale and campaign completion flow.
+16. Implement the Level 4 mastery challenge and campaign completion flow.
 17. Add tuning data and validate difficulty/progression across the campaign.
 18. Add persistence for supported progress and player settings.
 19. Add audio hooks, settings, and respectful browser audio activation.
@@ -208,6 +226,7 @@ the Level 4 mapping remains provisional until its original brief is available.
 - [x] Implement the Level 1 tutorial with event-driven steps, a dismiss/replay overlay, no timer or water-loss hazard, and a first-attempt harvest objective.
 - [x] Implement Level 2's telegraphed shifting gate, countdown, pause freeze, connection updates, and balanced win path.
 - [x] Implement Level 3's required Turnip/Bean/Melon harvest and two viable ridge-crossing water routes.
+- [x] Implement Level 4's mixed harvest, shifting gates, constrained water route, short countdown, and tested winning strategy.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm the original Level 1 brief and compare the Level 2 request with its source brief when available.
@@ -218,11 +237,10 @@ the Level 4 mapping remains provisional until its original brief is available.
 - Strategy G0089 is a single-screen, browser-based Canvas game with no
   framework or external runtime dependency.
 - The original Level 1/2 source documents were not included in the repository.
-  The supplied Level 2 and Level 3 requests define those challenges; Level 4's
-  campaign mapping remains provisional until its original brief is available.
-- Level 2 and Level 3 follow the supplied shifting-gate and mixed-harvest
-  requests. The Level 4 finale remains provisional until its original brief is
-  available.
+  The supplied Level 1–4 requests define the implemented campaign and its
+  current acceptance criteria.
+- Level 2, Level 3, and Level 4 follow their supplied shifting-gate,
+  mixed-harvest, and mastery-challenge requests respectively.
 - First Furrow is intentionally tutorial-easy: one harvested Turnip or Bean
   satisfies its objective, but the tutorial requires selecting a crop and
   connecting that crop to player-placed irrigation before growth and harvest.
