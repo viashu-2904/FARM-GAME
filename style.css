@@ -83,48 +83,113 @@ h1 {
   height: auto;
   max-height: 100%;
   aspect-ratio: 16 / 9;
-  border: 1px solid #536648;
+  border: 0;
   border-radius: 0.5rem;
+  outline: 1px solid #536648;
+  outline-offset: -1px;
   background: #203327;
   box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 24%);
 }
 
 .game-status {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 1rem;
   color: #e2e8d6;
   font-size: clamp(0.75rem, 2vw, 0.9rem);
 }
 
-.game-status p {
+.status-copy p {
   margin: 0;
 }
 
-.game-instructions {
+.status-copy .game-instructions {
+  margin: 0.25rem 0 0;
   color: #b9c3ae;
-  text-align: right;
 }
 
-@media (max-width: 520px) {
+.game-controls,
+.tool-controls,
+.system-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.game-controls {
+  justify-content: end;
+}
+
+button {
+  min-height: 2.25rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #6c805f;
+  border-radius: 0.35rem;
+  background: #263b2b;
+  color: #f5f0d7;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+button[aria-pressed="true"],
+button:hover:not(:disabled) {
+  border-color: #b9d389;
+  background: #3a553d;
+}
+
+button:focus-visible {
+  outline: 2px solid #e2c868;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 720px) {
   .game-shell {
     gap: 0.5rem;
-    padding: 0.75rem;
+    padding: clamp(0.65rem, 3vw, 1rem);
   }
 
-  .game-header,
   .game-status {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .game-controls {
+    justify-content: start;
+  }
+
+  .game-header {
     align-items: start;
+  }
+
+  .season-label {
+    text-align: left;
+  }
+
+  button {
+    min-height: 2rem;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .game-header {
     flex-direction: column;
     gap: 0.25rem;
   }
 
-  .season-label,
-  .game-instructions {
-    text-align: left;
-  }
-
-  .game-status {
-    font-size: 0.75rem;
+  .season-label {
+    margin: 0;
   }
 }

@@ -31,10 +31,26 @@
       </section>
 
       <footer class="game-status">
-        <p id="game-status" role="status" aria-live="polite">
-          Scene preview — gameplay is not implemented yet.
-        </p>
-        <p class="game-instructions">The farm board and controls will appear here.</p>
+        <div class="status-copy">
+          <p id="game-status" role="status" aria-live="polite">
+            First Furrow: plant, irrigate, and harvest to reach 20 points.
+          </p>
+          <p id="game-instructions" class="game-instructions">
+            Plant a crop, irrigate it, then harvest when it ripens.
+          </p>
+        </div>
+        <div class="game-controls">
+          <div class="tool-controls" role="group" aria-label="Plot actions">
+            <button type="button" data-tool="plant" aria-pressed="true" disabled>1 · Plant</button>
+            <button type="button" data-tool="irrigate" aria-pressed="false" disabled>2 · Irrigate</button>
+            <button type="button" data-tool="harvest" aria-pressed="false" disabled>3 · Harvest</button>
+          </div>
+          <div class="system-controls">
+            <button id="primary-control" type="button">Start level</button>
+            <button id="pause-control" type="button" disabled>Pause</button>
+            <button id="restart-control" type="button" hidden>Restart</button>
+          </div>
+        </div>
       </footer>
     </main>
   </body>

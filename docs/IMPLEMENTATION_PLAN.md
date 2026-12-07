@@ -4,31 +4,42 @@
 
 The starting workspace has only three empty files: `index.html`, `game.js`, and
 `style.css`. There is no package manifest, framework, build/test script, asset,
-or existing game logic. The starter uses vanilla HTML, CSS, and JavaScript;
-`index.html` loads `game.js` as a browser ES module. No dependency or build step
-is required to open the placeholder scene.
+or existing game logic. The app uses vanilla HTML, CSS, and JavaScript with no
+framework or runtime dependencies. `index.html` loads `game.js` as a browser ES
+module. A small Node-based static server supports the documented npm command;
+there is no bundler, so a build step is not required.
 
-## Proposed module boundaries
+## Running and testing the shell
 
-Keep the browser entry point thin and split gameplay into modules as each
-delivery phase needs it:
+Install Node.js, then run `npm run dev` from the project root and open
+`http://127.0.0.1:4173`. Run the Canvas viewport unit tests with `npm test`.
+The Canvas uses a logical resolution of 960×540 and scales uniformly into the
+available stage; its backing bitmap follows the display size and device pixel
+ratio for crisp rendering.
+
+## Module structure and current implementation
+
+The active shell now uses these boundaries. State objects and level data use
+JSDoc typedefs as their documented JavaScript data contract:
 
 | Module | Responsibility |
 | --- | --- |
-| `src/main.js` | Bootstrap and connect the game modules; eventual entry point |
-| `src/state/game-state.js` | Authoritative run, level, turn, and farm state |
-| `src/simulation/rules.js` | Deterministic turn resolution and gameplay rules |
-| `src/levels/campaign.js` | Four level definitions, objectives, and unlocks |
-| `src/rendering/canvas-renderer.js` | Draw the world and visual feedback on Canvas |
-| `src/input/controls.js` | Translate pointer/keyboard input into game actions |
-| `src/ui/hud.js` | DOM HUD, menus, status, and objective feedback |
-| `src/audio/audio.js` | Sound effects/music lifecycle and user-controlled settings |
-| `src/persistence/save-store.js` | Versioned local save/settings read and write |
+| `game.js` | Browser entry point, fixed-step loop, and module composition |
+| `src/state/game-state.js` | Documented state, tile/crop/resource types, and centralized phase transitions |
+| `src/simulation/rules.js` | Player action rules and deterministic timer, growth, water, and hazard updates |
+| `src/levels/campaign.js` | Four provisional level configurations and objectives |
+| `src/rendering/board-layout.js` | Logical board geometry shared by drawing and pointer mapping |
+| `src/rendering/canvas-renderer.js` | Read-only Canvas rendering from current game state |
+| `src/rendering/fit-canvas.js` | Uniform viewport fit calculation |
+| `src/input/controls.js` | Pointer-to-tile mapping and tool action creation |
+| `src/ui/hud.js` | Status text, tool states, and phase-dependent controls |
+| `src/audio/audio.js` | Future boundary for sound effects/music |
+| `src/persistence/save-store.js` | Future boundary for versioned progress/settings |
 
-`game.js` is the current minimal Canvas bootstrap, not a second gameplay system.
-Move orchestration to `src/main.js` when the first modular gameplay phase is
-implemented. Keep simulation independent of rendering, input, and browser
-storage.
+Simulation is independent of Canvas, DOM, input, and browser storage. The
+50ms fixed step is fed by a bounded animation-frame accumulator. Only the
+`PLAYING` phase advances simulation; pause and terminal phases reject gameplay
+actions. The Canvas renderer receives state but never changes it.
 
 ## Four-level campaign mapping
 
@@ -76,12 +87,16 @@ campaign pair.
 ## Project status checklist
 
 - [x] Inventory existing files and preserve the empty starter paths.
-- [x] Establish a no-dependency vanilla browser entry point.
-- [x] Start a responsive placeholder Canvas scene from `index.html`.
+- [x] Establish a no-dependency vanilla browser entry point and `npm run dev`.
+- [x] Start a responsive, HiDPI-aware placeholder Canvas with a RAF loop.
+- [x] Add cleanup-safe resize/page lifecycle handling and viewport fit tests.
+- [x] Define documented state, level, tile, crop, irrigation, water, timer, score, and outcome data.
+- [x] Centralize phase transitions and separate fixed-step simulation from rendering.
+- [x] Freeze gameplay while paused; block actions after pause/outcomes and reset cleanly.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.
-- [ ] Implement gameplay, campaign content, and automated tests.
+- [ ] Tune and complete the campaign gameplay from the supplied briefs.
 
 ## Assumptions
 
@@ -90,7 +105,8 @@ campaign pair.
 - The four campaign levels are two progressive steps per original brief:
   Levels 1–2 derive from original Level 1, and Levels 3–4 derive from original
   Level 2.
-- Farm actions, turn structure, resources, win/loss rules, art direction, and
-  difficulty details remain unspecified until the source briefs are available.
-- The current Canvas scene is scaffolding only; it does not represent finished
-  gameplay or lock in the eventual visual design.
+- The current plant/irrigate/harvest loop and four level configurations are
+  scaffolding for the architecture; balance and level mechanics remain
+  provisional until the source briefs are available.
+- The current Canvas field and visual treatment are scaffolding, not a locked
+  final art direction.
