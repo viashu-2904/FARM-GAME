@@ -7,7 +7,7 @@ test("the four campaign levels have distinct, complete configurations", () => {
   assert.equal(CAMPAIGN_LEVELS.length, 4);
   assert.equal(new Set(CAMPAIGN_LEVELS.map((level) => level.grid.join("\n"))).size, 4);
 
-  for (const level of CAMPAIGN_LEVELS) {
+  for (const [index, level] of CAMPAIGN_LEVELS.entries()) {
     assert.equal(level.terrainMap.length, level.rows);
     assert.ok(level.terrainMap.every((row) => row.length === level.columns));
     assert.equal(
@@ -20,7 +20,7 @@ test("the four campaign levels have distinct, complete configurations", () => {
       [level.waterSource.row, level.waterSource.column - 1],
       [level.waterSource.row, level.waterSource.column + 1],
     ].some(([row, column]) => level.grid[row]?.[column] === "C");
-    assert.equal(adjacentChannel, true);
+    assert.equal(adjacentChannel, index !== 0);
     assert.ok(level.startingWater >= 0);
     assert.ok(level.startingWater <= level.waterCapacity);
     assert.ok(level.availableCrops.length > 0);
@@ -43,6 +43,10 @@ test("the four campaign levels have distinct, complete configurations", () => {
   }
 
   assert.equal(CAMPAIGN_LEVELS[2].timer.enabled, false);
+  assert.equal(CAMPAIGN_LEVELS[0].timer.enabled, false);
+  assert.equal(CAMPAIGN_LEVELS[0].difficulty.hazardWaterLoss, 0);
+  assert.equal(CAMPAIGN_LEVELS[0].startingWater, 40);
+  assert.equal(CAMPAIGN_LEVELS[0].objective.targetScore, 8);
   assert.equal(new Set(CAMPAIGN_LEVELS.map((level) => level.difficulty.label)).size, 4);
   assert.notDeepEqual(
     CAMPAIGN_LEVELS[1].geometryHazards[0].cells,

@@ -31,6 +31,13 @@ function advance(state, durationMs) {
   return state;
 }
 
+function connectStarterChannel(state) {
+  return applyPlayerAction(state, {
+    type: "IRRIGATE",
+    tileId: "tile-1-1",
+  });
+}
+
 test("crop definitions provide distinct costs, growth, water, drought, yield, stages, and availability", () => {
   const crops = Object.values(CROP_DEFINITIONS);
   assert.equal(crops.length, 3);
@@ -113,7 +120,14 @@ test("planting uses the selected definition, charges seeds, and enforces level a
 
 test("crop water demand, drought tolerance, and harvest score come from crop data", () => {
   const turnip = CROP_DEFINITIONS.turnip;
-  let irrigated = startLevel();
+  let irrigated = connectStarterChannel(startLevel());
+  irrigated = {
+    ...irrigated,
+    level: {
+      ...irrigated.level,
+      objective: { ...irrigated.level.objective, targetScore: 100 },
+    },
+  };
   irrigated = applyPlayerAction(irrigated, {
     type: "PLANT",
     tileId: "tile-2-1",
@@ -124,7 +138,15 @@ test("crop water demand, drought tolerance, and harvest score come from crop dat
   const ripeTurnip = irrigated.tiles.find((tile) => tile.id === "tile-2-1").crop;
   assert.equal(ripeTurnip.growthMs, turnip.growthDurationMs);
   assert.equal(ripeTurnip.status, "mature");
-  assert.ok(Math.abs(irrigated.water.available - 19.2) < 1e-8);
+  assert.ok(Math.abs(
+    irrigated.water.available
+    - (
+      irrigated.level.startingWater
+      - irrigated.level.difficulty.irrigationSetupCost
+      - irrigated.level.difficulty.channelWaterPerSecond * 3
+      - turnip.waterPerGrowthCycle
+    ),
+  ) < 1e-8);
   irrigated = applyPlayerAction(irrigated, { type: "HARVEST", tileId: "tile-2-1" });
   assert.equal(irrigated.score, turnip.scoreValue);
   assert.equal(irrigated.tiles.find((tile) => tile.id === "tile-2-1").crop, null);
@@ -154,7 +176,7 @@ test("crop water demand, drought tolerance, and harvest score come from crop dat
 test("each irrigated crop consumes its own configured full-cycle water amount", () => {
   for (const cropId of ["turnip", "bean"]) {
     const definition = CROP_DEFINITIONS[cropId];
-    let state = startLevel();
+    let state = connectStarterChannel(startLevel());
     state = applyPlayerAction(state, {
       type: "PLANT",
       tileId: "tile-2-1",
@@ -166,7 +188,12 @@ test("each irrigated crop consumes its own configured full-cycle water amount", 
       * definition.growthDurationMs / 1000;
     assert.ok(Math.abs(
       state.water.available
-      - (state.level.startingWater - channelUpkeep - definition.waterPerGrowthCycle),
+      - (
+        state.level.startingWater
+        - state.level.difficulty.irrigationSetupCost
+        - channelUpkeep
+        - definition.waterPerGrowthCycle
+      ),
     ) < 1e-8);
   }
 });
@@ -199,7 +226,7 @@ test("planting, routing water, growing, and harvesting completes one crop lifecy
 });
 
 test("insufficient water reports its cause and watering relieves drought stress", () => {
-  let state = startLevel();
+  let state = connectStarterChannel(startLevel());
   state = applyPlayerAction(state, {
     type: "PLANT",
     tileId: "tile-2-1",

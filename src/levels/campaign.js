@@ -112,22 +112,22 @@ export const CAMPAIGN_LEVELS = Object.freeze([
     description: "Learn to plant, irrigate, and harvest.",
     grid: [
       "######",
-      "SC+X.#",
+      "S.+X.#",
       "#.+~.#",
       "#.++.#",
     ],
     waterSource: { row: 1, column: 0 },
-    startingWater: 24,
-    waterCapacity: 24,
+    startingWater: 40,
+    waterCapacity: 40,
     startingSeeds: 8,
     seedCapacity: 8,
     availableCrops: ["turnip", "bean"],
     objective: {
       type: "harvest-score",
-      targetScore: 16,
-      description: "Harvest crops worth 16 points.",
+      targetScore: 8,
+      description: "Harvest one crop to earn at least 8 points.",
     },
-    timer: { enabled: true, durationMs: 60000 },
+    timer: { enabled: false, durationMs: 0 },
     geometryHazards: [
       {
         kind: "boulder",
@@ -147,7 +147,7 @@ export const CAMPAIGN_LEVELS = Object.freeze([
       irrigationSetupCost: 2,
       channelWaterPerSecond: 0.1,
       hazardIntervalMs: 15000,
-      hazardWaterLoss: 1,
+      hazardWaterLoss: 0,
     },
   }),
   defineLevel({

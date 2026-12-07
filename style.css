@@ -209,11 +209,61 @@ h1 {
 }
 
 .game-stage {
+  position: relative;
   display: grid;
   container-type: size;
   min-width: 0;
   min-height: 0;
   place-items: center;
+}
+
+.tutorial-overlay {
+  position: absolute;
+  z-index: 2;
+  top: 0.6rem;
+  left: 0.6rem;
+  width: min(19rem, calc(100% - 1.2rem));
+  max-height: min(82%, 20rem);
+  overflow: auto;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #879a68;
+  border-radius: 0.7rem;
+  background: rgb(25 39 30 / 97%);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+  pointer-events: none;
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tutorial-header .eyebrow {
+  margin: 0;
+  font-size: 0.6rem;
+}
+
+#tutorial-close {
+  min-width: 2rem;
+  min-height: 1.8rem;
+  padding: 0.15rem 0.4rem;
+  pointer-events: auto;
+}
+
+.tutorial-overlay h2 {
+  margin: 0.25rem 0 0.35rem;
+  color: #f5f0d7;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.tutorial-overlay p:last-child {
+  margin: 0;
+  color: #d1d8ca;
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
 #game-canvas {
@@ -597,6 +647,11 @@ button:disabled {
   line-height: 1.5;
 }
 
+.help-grid #tutorial-replay {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.65rem;
+}
+
 @media (max-width: 850px) {
   .hud-panel {
     grid-template-columns: minmax(0, 1fr);
@@ -646,6 +701,22 @@ button:disabled {
 }
 
 @media (max-width: 520px) {
+  .tutorial-overlay {
+    top: 0.5rem;
+    left: 0.5rem;
+    width: min(17rem, calc(100% - 1rem));
+    max-height: 86%;
+    padding: 0.55rem 0.65rem;
+  }
+
+  .tutorial-overlay h2 {
+    font-size: 0.9rem;
+  }
+
+  .tutorial-overlay p:last-child {
+    font-size: 0.7rem;
+  }
+
   .game-shell {
     gap: 0.42rem;
     padding: 0.5rem;

@@ -83,6 +83,20 @@
         >
           Canvas is not supported by this browser.
         </canvas>
+        <aside
+          id="tutorial-panel"
+          class="tutorial-overlay"
+          aria-labelledby="tutorial-title"
+          aria-live="polite"
+          hidden
+        >
+          <header class="tutorial-header">
+            <p id="tutorial-progress" class="eyebrow"></p>
+            <button id="tutorial-close" type="button" aria-label="Dismiss tutorial">×</button>
+          </header>
+          <h2 id="tutorial-title"></h2>
+          <p id="tutorial-instructions"></p>
+        </aside>
       </section>
 
       <footer class="game-footer">
@@ -195,6 +209,11 @@
             <section>
               <h3>Campaign progress</h3>
               <p>Winning unlocks the next level. Use the Campaign level picker between seasons to replay unlocked levels; it shows locked levels and your best score for each level.</p>
+            </section>
+            <section>
+              <h3>Level 1 tutorial</h3>
+              <p>Replay the step-by-step guide at any time during First Furrow. Restart the level to repeat its gameplay from the beginning.</p>
+              <button id="tutorial-replay" type="button" hidden>Replay tutorial</button>
             </section>
           </div>
         </div>

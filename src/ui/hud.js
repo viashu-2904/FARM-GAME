@@ -96,6 +96,7 @@ export function updateHud(
   }
   elements.levelSelect.value = state.level.id;
   elements.levelSelect.disabled = [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase);
+  elements.tutorialReplay.hidden = state.level.id !== "first-furrow";
 
   elements.primary.hidden = state.phase === GAME_PHASE.PLAYING;
   elements.primary.textContent = ({

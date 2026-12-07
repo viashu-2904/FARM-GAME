@@ -9,6 +9,13 @@ function startLevel() {
   return transitionGameState(createInitialGameState(), { type: "START" });
 }
 
+function startTimedLevel() {
+  let state = startLevel();
+  state = { ...state, score: state.level.objective.targetScore };
+  state = transitionGameState(state, { type: "WIN" });
+  return transitionGameState(state, { type: "ADVANCE" });
+}
+
 function runFixedSteps(state, durationMs) {
   for (let elapsed = 0; elapsed < durationMs; elapsed += 50) {
     state = advanceSimulation(state, 50);
@@ -17,7 +24,7 @@ function runFixedSteps(state, durationMs) {
 }
 
 test("fixed simulation steps advance timer, crop growth, and hazards deterministically", () => {
-  let state = startLevel();
+  let state = startTimedLevel();
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = runFixedSteps(state, state.level.difficulty.hazardIntervalMs);
 
@@ -39,7 +46,7 @@ test("fixed simulation steps advance timer, crop growth, and hazards determinist
 });
 
 test("pausing freezes timer and crop growth; timeout produces a terminal outcome", () => {
-  let state = startLevel();
+  let state = startTimedLevel();
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = runFixedSteps(state, 500);
 
@@ -52,6 +59,7 @@ test("pausing freezes timer and crop growth; timeout produces a terminal outcome
   };
   const lost = advanceSimulation(almostOutOfTime, 50);
   assert.equal(lost.phase, GAME_PHASE.LEVEL_LOST);
+  assert.equal(lost.outcome.reason, "time");
 });
 
 test("the untimed ridge level advances hazards without timing out", () => {
@@ -68,7 +76,7 @@ test("the untimed ridge level advances hazards without timing out", () => {
   assert.equal(state.timer.elapsedMs, 50000);
   assert.equal(state.timer.remainingMs, 0);
   assert.ok(state.hazards.count > 0);
-  assert.equal(lost.outcome.reason, "time");
+  assert.equal(state.outcome, null);
 });
 
 test("rendering reads state without mutating it", () => {

@@ -74,6 +74,7 @@ function createHudElements() {
     pause: createButton(),
     restart: createButton(),
     sound: createButton(),
+    tutorialReplay: createButton(),
     debug: createButton(),
     tools: ["plant", "irrigate", "harvest", "remove"].map((tool) => createButton({ tool })),
     crops,
@@ -90,7 +91,7 @@ test("water balance remains visible in every HUD phase and channel costs are sho
 
   for (const phase of Object.values(GAME_PHASE)) {
     updateHud({ ...state, phase }, "irrigate", "turnip", "single", elements, false, null);
-    assert.equal(elements.waterValue.textContent, "12.3 / 24");
+    assert.equal(elements.waterValue.textContent, "12.3 / 40");
     assert.equal(elements.waterMeter.getAttribute("aria-valuenow"), "12.3");
   }
   assert.equal(elements.levelOptions[0].disabled, false);

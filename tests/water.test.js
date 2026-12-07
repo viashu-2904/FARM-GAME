@@ -82,10 +82,13 @@ test("exact affordability spends water to zero without allowing a negative balan
 
 test("irrigation upkeep and a fully irrigated crop consume their defined cycle costs", () => {
   let state = startLevel();
+  const setupCost = state.level.difficulty.irrigationSetupCost;
+  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-1-1" });
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = simulate(state, 3000);
 
   const expectedWater = state.level.startingWater
+    - setupCost
     - state.level.difficulty.channelWaterPerSecond * 3
     - 0.5;
   assert.ok(Math.abs(state.water.available - expectedWater) < 1e-8);
@@ -94,6 +97,7 @@ test("irrigation upkeep and a fully irrigated crop consume their defined cycle c
 
 test("water is clamped at zero when channel upkeep and crop demand exceed the balance", () => {
   let state = startLevel();
+  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-1-1" });
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = {
     ...state,

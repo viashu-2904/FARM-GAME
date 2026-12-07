@@ -31,6 +31,7 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/simulation/placement.js` | Placement eligibility, orthogonal irrigation routing, and crop connectivity |
 | `src/levels/campaign.js` | Validated four-level registry: grids, sources, crops, objectives, timers, geometry hazards, and difficulty |
 | `src/levels/crops.js` | Data-driven crop costs, growth, water/drought rules, and visual stages |
+| `src/tutorial/level-one-tutorial.js` | Level 1 tutorial steps and event-gated progression |
 | `src/rendering/board-layout.js` | Logical grid geometry, bounds, and grid/canvas coordinate conversion |
 | `src/rendering/canvas-renderer.js` | Read-only Canvas rendering from current game state |
 | `src/rendering/fit-canvas.js` | Uniform viewport fit calculation |
@@ -57,6 +58,16 @@ routing constraints. A successful objective unlocks the following level;
 level selection is disabled during an active or paused season, while unlocked
 levels remain replayable from the picker. Best scores and the highest unlocked
 level are retained in versioned local storage.
+
+First Furrow is a no-countdown, low-pressure tutorial room. It starts with 40
+water and a source but no irrigation channel, has no periodic water loss, and
+requires only one 8-point harvest to win. Its boulder and dry patch are fixed;
+the board geometry does not shift. A dismissible on-board guide teaches crop
+selection, planting, pattern selection, water connection, growth, and harvest.
+Each step advances only after the corresponding successful input or observed
+simulation state (including an actual connected crop and a mature crop). The
+guide can be replayed from the field guide; restarting the level resets its
+gameplay lesson.
 
 Pointer input uses primary `pointerdown` events, with touch's default follow-up
 behavior prevented; it does not register parallel click/touch handlers. With
@@ -175,6 +186,7 @@ campaign pair.
 - [x] Add crop lifecycle states, drought failure, mature harvesting, withered-crop clearing, and visible water-status feedback.
 - [x] Add primary pointer/touch handling, board keyboard controls, documented shortcuts, and restart confirmation.
 - [x] Define four distinct level configurations, gate level selection by wins, support replay, and persist best scores.
+- [x] Implement the Level 1 tutorial with event-driven steps, a dismiss/replay overlay, no timer or water-loss hazard, and a first-attempt harvest objective.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.
@@ -190,5 +202,8 @@ campaign pair.
 - The current plant/irrigate/harvest loop and four level configurations are
   scaffolding for the architecture; balance and level mechanics remain
   provisional until the source briefs are available.
+- First Furrow is intentionally tutorial-easy: one harvested Turnip or Bean
+  satisfies its objective, but the tutorial requires selecting a crop and
+  connecting that crop to player-placed irrigation before growth and harvest.
 - The current Canvas field and visual treatment are scaffolding, not a locked
   final art direction.

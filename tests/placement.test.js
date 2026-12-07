@@ -34,15 +34,16 @@ function createCanvas(width, height) {
   };
 }
 
-test("campaign board includes every supported terrain type and a connected source channel", () => {
+test("campaign data includes every terrain type and Level 1 starts without a channel", () => {
   const state = createInitialGameState();
-  const terrain = new Set(state.tiles.map((tile) => tile.terrain));
+  const terrain = new Set(CAMPAIGN_LEVELS.flatMap((level) => level.terrainMap.flat()));
 
   assert.deepEqual(terrain, new Set(Object.values(TERRAIN)));
   const source = state.tiles.find((tile) => tile.terrain === TERRAIN.WATER_SOURCE);
   const channel = state.tiles.find((tile) => tile.terrain === TERRAIN.IRRIGATION_CHANNEL);
   assert.ok(source);
-  assert.equal(channel.irrigation.connected, true);
+  assert.equal(channel, undefined);
+  assert.equal(CAMPAIGN_LEVELS[1].terrainMap[1][1], TERRAIN.IRRIGATION_CHANNEL);
 });
 
 test("grid and screen conversion round-trip on wide, narrow, and letterboxed canvases", () => {
@@ -67,7 +68,7 @@ test("terrain, crop, and channel occupancy reject invalid placements with feedba
   let state = startLevel();
   const startingWater = state.water.available;
 
-  for (const tileId of ["tile-0-0", "tile-1-0", "tile-1-3", "tile-2-3", "tile-1-1"]) {
+  for (const tileId of ["tile-0-0", "tile-1-0", "tile-1-3", "tile-2-3"]) {
     const rejectedCrop = applyPlayerAction(state, { type: "PLANT", tileId });
     assert.notEqual(rejectedCrop.feedback, null);
     assert.equal(rejectedCrop.tiles.find((tile) => tile.id === tileId).crop, null);
@@ -100,8 +101,8 @@ test("terrain, crop, and channel occupancy reject invalid placements with feedba
 
 test("channels route orthogonally from sources and cannot cross obstacles", () => {
   let state = startLevel();
-  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-1-2" });
-  assert.equal(state.tiles.find((tile) => tile.id === "tile-1-2").irrigation.connected, true);
+  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-1-1" });
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-1-1").irrigation.connected, true);
 
   state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-1-4" });
   assert.equal(state.tiles.find((tile) => tile.id === "tile-1-4").irrigation.connected, false);
@@ -135,11 +136,7 @@ test("route preview matches atomic placement and connects adjacent crops", () =>
   const dryStep = advanceSimulation(state, 50);
   const dryCrop = dryStep.tiles.find((tile) => tile.id === "tile-1-4").crop;
   assert.equal(dryCrop.droughtMs, 50);
-  assert.ok(Math.abs(
-    dryStep.water.available - (
-      state.water.available - state.level.difficulty.channelWaterPerSecond * 0.05
-    ),
-  ) < 1e-8);
+  assert.equal(dryStep.water.available, state.water.available);
 
   const plan = getIrrigationPlacementPlan(state, "tile-2-4", "route");
   assert.equal(plan.error, null);
@@ -231,7 +228,11 @@ test("removing a channel restores its ground, recalculates flow, and refunds no 
 });
 
 test("placement predicates block occupied and non-farm tiles", () => {
-  const state = createInitialGameState();
+  let state = createInitialGameState();
+  state = applyPlayerAction(
+    transitionGameState(state, { type: "START" }),
+    { type: "IRRIGATE", tileId: "tile-1-1" },
+  );
   const boundary = state.tiles.find((tile) => tile.terrain === TERRAIN.BOUNDARY);
   const soil = state.tiles.find((tile) => tile.terrain === TERRAIN.SOIL);
   const channel = state.tiles.find((tile) => tile.terrain === TERRAIN.IRRIGATION_CHANNEL);

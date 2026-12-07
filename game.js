@@ -10,6 +10,7 @@ import {
   getCropStatusMessage,
   getIrrigationPlacementPlan,
 } from "./src/simulation/rules.js";
+import { isCropConnectedToWater } from "./src/simulation/placement.js";
 import {
   CROP_DEFINITIONS,
   DEFAULT_CROP_ID,
@@ -26,6 +27,16 @@ import {
   playSound,
   setSoundEnabled,
 } from "./src/audio/audio.js";
+import {
+  advanceLevelOneTutorial,
+  beginLevelOneTutorial,
+  createLevelOneTutorial,
+  hideLevelOneTutorial,
+  LEVEL_ONE_TUTORIAL_STEPS,
+  resetLevelOneTutorial,
+} from "./src/tutorial/level-one-tutorial.js";
+
+const LEVEL_ONE_ID = "first-furrow";
 
 const FIXED_STEP_MS = 50;
 const MAX_FRAME_DELTA_MS = 250;
@@ -58,6 +69,12 @@ const elements = {
   help: document.querySelector("#help-control"),
   helpDialog: document.querySelector("#help-dialog"),
   helpClose: document.querySelector("#help-close"),
+  tutorialReplay: document.querySelector("#tutorial-replay"),
+  tutorialPanel: document.querySelector("#tutorial-panel"),
+  tutorialProgress: document.querySelector("#tutorial-progress"),
+  tutorialTitle: document.querySelector("#tutorial-title"),
+  tutorialInstructions: document.querySelector("#tutorial-instructions"),
+  tutorialClose: document.querySelector("#tutorial-close"),
   restartDialog: document.querySelector("#restart-dialog"),
   restartCancel: document.querySelector("#restart-cancel"),
   restartConfirm: document.querySelector("#restart-confirm"),
@@ -83,6 +100,11 @@ if (
     || !button.querySelector(".crop-swatch")
     || !button.querySelector(".key-hint")
   ))
+  || !elements.tutorialPanel
+  || !elements.tutorialProgress
+  || !elements.tutorialTitle
+  || !elements.tutorialInstructions
+  || !elements.tutorialClose
 ) {
   throw new Error("Farm Tactician requires its Canvas and application controls.");
 }
@@ -107,6 +129,40 @@ let soundEnabled = false;
 const soundAvailable = isSoundAvailable();
 let systemMessage = "";
 let persistenceMessage = storedProgress.error || "";
+let tutorialState = createLevelOneTutorial();
+
+function renderTutorial() {
+  const isVisible = tutorialState.visible && state.level.id === LEVEL_ONE_ID;
+  elements.tutorialPanel.hidden = !isVisible;
+  if (!isVisible) {
+    return;
+  }
+
+  if (tutorialState.completed) {
+    elements.tutorialProgress.textContent = "LESSON COMPLETE";
+    elements.tutorialTitle.textContent = "You’re ready to farm";
+    elements.tutorialInstructions.textContent = "You planted, connected water, grew, and harvested a crop. Close this guide to continue.";
+    return;
+  }
+
+  const step = LEVEL_ONE_TUTORIAL_STEPS[tutorialState.stepIndex];
+  if (!step) {
+    throw new RangeError(`Unknown Level 1 tutorial step: ${tutorialState.stepIndex}`);
+  }
+  elements.tutorialProgress.textContent = `STEP ${tutorialState.stepIndex + 1} OF ${LEVEL_ONE_TUTORIAL_STEPS.length}`;
+  elements.tutorialTitle.textContent = step.title;
+  elements.tutorialInstructions.textContent = step.instructions;
+}
+
+function recordTutorialEvent(event) {
+  const nextTutorialState = advanceLevelOneTutorial(tutorialState, event);
+  if (nextTutorialState === tutorialState) {
+    return;
+  }
+  tutorialState = nextTutorialState;
+  renderTutorial();
+  refreshHud();
+}
 
 function refreshHud() {
   const placementPreview = getPlacementPreview();
@@ -139,6 +195,10 @@ function refreshHud() {
     soundEnabled,
     systemMessage,
     persistenceMessage,
+    tutorialState.stepIndex,
+    tutorialState.visible,
+    tutorialState.active,
+    tutorialState.completed,
   ].join("|");
   if (signature === lastHudSignature) {
     return;
@@ -158,6 +218,7 @@ function refreshHud() {
     soundAvailable,
     [systemMessage, persistenceMessage].filter(Boolean).join(" "),
   );
+  renderTutorial();
 }
 
 function setGameState(nextState) {
@@ -167,6 +228,16 @@ function setGameState(nextState) {
 
   const phaseChanged = state.phase !== nextState.phase;
   const levelChanged = state.levelIndex !== nextState.levelIndex;
+  const tutorialCropBefore = tutorialState.active
+    && tutorialState.stepIndex === 4
+    && state.level.id === LEVEL_ONE_ID
+    ? state.tiles.find((tile) => tile.id === tutorialState.plantedTileId)?.crop
+    : null;
+  const tutorialCropAfter = tutorialCropBefore
+    ? nextState.tiles.find((tile) => tile.id === tutorialState.plantedTileId)?.crop
+    : null;
+  const tutorialCropMatured = tutorialCropBefore?.status !== "mature"
+    && tutorialCropAfter?.status === "mature";
   if (nextState.campaignProgress !== state.campaignProgress) {
     try {
       saveCampaignProgress(nextState.campaignProgress);
@@ -177,6 +248,7 @@ function setGameState(nextState) {
   }
   state = nextState;
   if (levelChanged) {
+    tutorialState = createLevelOneTutorial();
     selectedTool = "plant";
     irrigationPattern = "single";
     previewTileId = null;
@@ -197,6 +269,26 @@ function setGameState(nextState) {
   if (phaseChanged) {
     accumulator = 0;
   }
+  if (tutorialCropMatured) {
+    recordTutorialEvent({
+      type: "CROP_MATURED",
+      tileId: tutorialState.plantedTileId,
+    });
+  }
+  refreshHud();
+}
+
+function startLevelOneTutorial({ reset = false } = {}) {
+  if (state.level.id !== LEVEL_ONE_ID) {
+    return;
+  }
+  tutorialState = reset
+    ? resetLevelOneTutorial()
+    : beginLevelOneTutorial(tutorialState);
+  if (tutorialState.stepIndex === 0) {
+    selectedCropId = null;
+  }
+  renderTutorial();
   refreshHud();
 }
 
@@ -295,7 +387,15 @@ function handlePrimaryControl(event) {
   };
   const type = eventByPhase[state.phase];
   if (type) {
-    setGameState(transitionGameState(state, { type }));
+    const nextState = transitionGameState(state, { type });
+    setGameState(nextState);
+    if (
+      nextState.phase === GAME_PHASE.PLAYING
+      && nextState.level.id === LEVEL_ONE_ID
+      && ["START", "RETRY", "RESTART"].includes(type)
+    ) {
+      startLevelOneTutorial({ reset: type !== "START" });
+    }
     if (soundEnabled) {
       playSound("confirm");
     }
@@ -327,7 +427,11 @@ function confirmRestart() {
     return;
   }
   elements.restartDialog.close();
-  setGameState(transitionGameState(state, { type: "RESTART" }));
+  const nextState = transitionGameState(state, { type: "RESTART" });
+  setGameState(nextState);
+  if (nextState.phase === GAME_PHASE.PLAYING && nextState.level.id === LEVEL_ONE_ID) {
+    startLevelOneTutorial({ reset: true });
+  }
   if (soundEnabled) {
     playSound("confirm");
   }
@@ -339,6 +443,21 @@ function closeDialogOnEscape(event) {
     event.stopPropagation();
     event.currentTarget.close();
   }
+}
+
+function replayLevelOneTutorial() {
+  if (state.level.id !== LEVEL_ONE_ID) {
+    return;
+  }
+  elements.helpDialog.close();
+  tutorialState = resetLevelOneTutorial();
+  selectedCropId = null;
+  selectedTool = "plant";
+  previewTileId = state.phase === GAME_PHASE.PLAYING
+    ? `tile-${keyboardCursor.row}-${keyboardCursor.column}`
+    : null;
+  renderTutorial();
+  refreshHud();
 }
 
 elements.levelSelect.addEventListener("change", () => {
@@ -440,6 +559,9 @@ function handleCropSelection(cropId) {
   } else {
     previewTileId = null;
   }
+  if (state.level.id === LEVEL_ONE_ID && selectedCropId !== null) {
+    recordTutorialEvent({ type: "CROP_SELECTED", cropId: selectedCropId });
+  }
   refreshHud();
 }
 
@@ -470,6 +592,26 @@ function performSelectedAction(tileId) {
   const harvested = action.type === "HARVEST"
     && previousTile?.crop !== null
     && nextTile?.crop === null;
+  const harvestedForTutorial = action.type === "HARVEST"
+    && previousTile?.crop?.status === "mature"
+    && nextTile?.crop === null
+    && nextState.score > previousState.score
+    && previousTile.id === tutorialState.plantedTileId;
+  const tutorialCrop = tutorialState.plantedTileId === null
+    ? null
+    : nextState.tiles.find((tile) => tile.id === tutorialState.plantedTileId);
+  const previousTutorialCrop = tutorialState.plantedTileId === null
+    ? null
+    : previousState.tiles.find((tile) => tile.id === tutorialState.plantedTileId);
+  const wasConnectedForTutorial = previousTutorialCrop?.crop !== null
+    && previousTutorialCrop?.crop !== undefined
+    && isCropConnectedToWater(previousTutorialCrop, previousState.tiles);
+  const connectedForTutorial = irrigated
+    && tutorialState.stepIndex === 3
+    && !wasConnectedForTutorial
+    && tutorialCrop?.crop !== null
+    && tutorialCrop?.crop !== undefined
+    && isCropConnectedToWater(tutorialCrop, nextState.tiles);
   if (soundEnabled) {
     const soundName = planted
       ? "plant"
@@ -490,6 +632,32 @@ function performSelectedAction(tileId) {
     previewTileId = null;
   }
   setGameState(nextState);
+  if (planted) {
+    recordTutorialEvent({
+      type: "CROP_PLANTED",
+      cropId: nextTile.crop.type,
+      tileId,
+    });
+  }
+  if (connectedForTutorial) {
+    recordTutorialEvent({
+      type: "CROP_CONNECTED",
+      tileId: tutorialCrop.id,
+    });
+    if (tutorialCrop.crop.status === "mature") {
+      recordTutorialEvent({
+        type: "CROP_MATURED",
+        tileId: tutorialCrop.id,
+      });
+    }
+  }
+  if (harvestedForTutorial) {
+    recordTutorialEvent({
+      type: "CROP_HARVESTED",
+      cropId: previousTile.crop.type,
+      tileId,
+    });
+  }
 }
 
 function selectTool(tool) {
@@ -511,6 +679,12 @@ function selectIrrigationPattern(pattern) {
     return;
   }
   irrigationPattern = pattern;
+  if (state.level.id === LEVEL_ONE_ID && selectedTool === "irrigate") {
+    recordTutorialEvent({
+      type: "IRRIGATION_PATTERN_SELECTED",
+      pattern,
+    });
+  }
   refreshHud();
 }
 
@@ -646,6 +820,13 @@ elements.help.addEventListener("click", () => {
 elements.helpClose.addEventListener("click", () => {
   elements.helpDialog.close();
 }, { signal: eventController.signal });
+elements.tutorialClose.addEventListener("click", () => {
+  tutorialState = hideLevelOneTutorial(tutorialState);
+  refreshHud();
+}, { signal: eventController.signal });
+elements.tutorialReplay.addEventListener("click", replayLevelOneTutorial, {
+  signal: eventController.signal,
+});
 elements.helpDialog.addEventListener("click", (event) => {
   if (event.target === elements.helpDialog) {
     elements.helpDialog.close();
