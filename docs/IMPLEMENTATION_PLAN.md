@@ -54,13 +54,19 @@ eligibility, occupancy, and channel connectivity.
 
 The crop palette shows seed cost, water use per full growth cycle, and yield.
 Crop definitions supply growth time, drought tolerance, visual stages, score,
-and level availability. Water use is proportional to crop growth while
-irrigated; a crop can grow without irrigation only for its configured drought
-tolerance, after which it stalls until watered. The starting seed stock limits
-planting, and locked crops are disabled until their first available level.
-Mouse/touch selects and plants crops; keyboard users can select palette buttons,
-focus the board, move with arrows, and plant with **Enter**. **Escape** clears
-the selected crop.
+and level availability. Each crop moves through planted, growing, mature, and
+withered states. Irrigated growth consumes water in proportion to progress;
+stored moisture supports growth for the crop's drought tolerance, after which
+the crop withers and cannot yield. Any unmet irrigation demand draws on that
+moisture and adds drought stress; sufficient irrigation resets the stress.
+Mature crops are outlined and marked ripe; clicking one or using the Harvest
+tool awards its defined score and clears the tile. The Harvest tool clears a
+withered crop without a yield. Hovering a crop shows its lifecycle and water
+status in the instruction region. The starting seed stock limits planting,
+and locked crops are disabled until their first available level. Mouse/touch
+selects and plants crops; keyboard users can select palette buttons, focus the
+board, move with arrows, and plant with **Enter**. **Escape** clears the
+selected crop.
 
 Each level has a finite water budget and capacity. Placing an irrigation
 channel spends its displayed setup cost once; each connected channel then uses
@@ -141,6 +147,7 @@ campaign pair.
 - [x] Add data-driven crop profiles, seed-cost selection, placement preview, and keyboard planting.
 - [x] Add finite water accounting for channel setup/upkeep, crop growth, and hazards; show costs and available/capacity water.
 - [x] Add single-tile and shortest connected-route irrigation patterns, full path previews, and explicit no-refund channel removal.
+- [x] Add crop lifecycle states, drought failure, mature harvesting, withered-crop clearing, and visible water-status feedback.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.

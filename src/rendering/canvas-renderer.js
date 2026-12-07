@@ -36,13 +36,21 @@ const TERRAIN_DEBUG_LABELS = Object.freeze({
   [TERRAIN.OBSTACLE]: "BLOCK",
 });
 
-function drawCrop(context, bounds, definition, growthMs, alpha = 1) {
+const CROP_STATUS_LABELS = Object.freeze({
+  planted: "PLANTED",
+  growing: "GROWING",
+  mature: "RIPE",
+  withered: "WITHERED",
+});
+
+function drawCrop(context, bounds, definition, growthMs, alpha = 1, status = null) {
   const stage = getCropVisualStage(definition, growthMs);
   const centerX = bounds.left + bounds.width / 2;
   const centerY = bounds.top + bounds.height / 2;
+  const withered = status === "withered";
 
   context.globalAlpha = alpha;
-  context.fillStyle = stage.leafColor;
+  context.fillStyle = withered ? "#927b5e" : stage.leafColor;
   for (let leaf = 0; leaf < stage.leafCount; leaf += 1) {
     const angle = (leaf / stage.leafCount) * Math.PI * 2;
     const leafX = centerX + Math.cos(angle) * stage.radius * 0.55;
@@ -60,10 +68,26 @@ function drawCrop(context, bounds, definition, growthMs, alpha = 1) {
     context.fill();
   }
 
-  context.fillStyle = stage.produceColor;
+  context.fillStyle = withered ? "#78634d" : stage.produceColor;
   context.beginPath();
   context.arc(centerX, centerY, stage.radius * 0.58, 0, Math.PI * 2);
   context.fill();
+  if (status === "mature") {
+    context.strokeStyle = "#f4d36f";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(centerX, centerY, stage.radius * 0.78, 0, Math.PI * 2);
+    context.stroke();
+  } else if (withered) {
+    context.strokeStyle = "#d6b18a";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(centerX - 10, centerY - 10);
+    context.lineTo(centerX + 10, centerY + 10);
+    context.moveTo(centerX + 10, centerY - 10);
+    context.lineTo(centerX - 10, centerY + 10);
+    context.stroke();
+  }
   context.globalAlpha = 1;
 }
 
@@ -167,9 +191,22 @@ export function renderGame(context, state, viewport, debugOverlay = false, place
         throw new RangeError(`Unknown planted crop: ${tile.crop.type}`);
       }
       const progress = tile.crop.growthMs / definition.growthDurationMs;
-      drawCrop(context, bounds, definition, tile.crop.growthMs);
+      drawCrop(context, bounds, definition, tile.crop.growthMs, 1, tile.crop.status);
+      context.font = "700 9px system-ui, sans-serif";
+      context.textAlign = "center";
+      context.fillStyle = tile.crop.status === "withered" ? "#f0d7b4" : "#f5f0d7";
+      context.fillText(
+        CROP_STATUS_LABELS[tile.crop.status] || "",
+        bounds.left + bounds.width / 2,
+        bounds.top + 12,
+      );
       context.fillStyle = "#d8e6bd";
-      context.fillRect(bounds.left + 8, bounds.top + bounds.height - 10, (bounds.width - 16) * progress, 3);
+      context.fillRect(
+        bounds.left + 8,
+        bounds.top + bounds.height - 10,
+        (bounds.width - 16) * progress,
+        3,
+      );
     }
 
     context.strokeStyle = "#a88754";

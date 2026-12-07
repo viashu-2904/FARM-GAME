@@ -113,7 +113,9 @@ test("channels route orthogonally from sources and cannot cross obstacles", () =
   for (let step = 0; step < 80; step += 1) {
     state = advanceSimulation(state, 50);
   }
-  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-4").crop.growthMs, 500);
+  const witheredCrop = state.tiles.find((tile) => tile.id === "tile-2-4").crop;
+  assert.equal(witheredCrop.growthMs, 500);
+  assert.equal(witheredCrop.status, "withered");
 });
 
 test("route preview matches atomic placement and connects adjacent crops", () => {

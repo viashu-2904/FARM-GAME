@@ -6,6 +6,7 @@ import {
   advanceSimulation,
   applyPlayerAction,
   getCropPlacementError,
+  getCropStatusMessage,
   getIrrigationPlacementPlan,
 } from "./src/simulation/rules.js";
 import {
@@ -70,6 +71,12 @@ let debugOverlay = false;
 
 function refreshHud() {
   const placementPreview = getPlacementPreview();
+  const previewTile = previewTileId === null
+    ? null
+    : state.tiles.find((tile) => tile.id === previewTileId);
+  const cropStatusMessage = previewTile?.crop
+    ? getCropStatusMessage(state, previewTile)
+    : null;
   const signature = [
     state.phase,
     state.levelIndex,
@@ -85,6 +92,7 @@ function refreshHud() {
     placementPreview?.valid,
     placementPreview?.tileIds?.join(",") || "",
     placementPreview?.message || "",
+    cropStatusMessage || "",
   ].join("|");
   if (signature === lastHudSignature) {
     return;
@@ -99,6 +107,7 @@ function refreshHud() {
     elements,
     debugOverlay,
     selectedTool === "irrigate" ? placementPreview : null,
+    cropStatusMessage,
   );
 }
 
@@ -298,25 +307,33 @@ function handleCropSelection(cropId) {
 }
 
 function performSelectedAction(tileId) {
-  const action = createTileAction(selectedTool, tileId, irrigationPattern);
+  const previousTile = state.tiles.find((tile) => tile.id === tileId);
+  const action = previousTile?.crop?.status === "mature"
+    ? { type: "HARVEST", tileId }
+    : createTileAction(selectedTool, tileId, irrigationPattern);
   if (action === null) {
     return;
   }
   const previousState = state;
-  const previousTile = previousState.tiles.find((tile) => tile.id === tileId);
   const playerAction = action.type === "PLANT"
     ? { ...action, cropId: selectedCropId }
     : action;
   const nextState = applyPlayerAction(state, playerAction);
   const nextTile = nextState.tiles.find((tile) => tile.id === tileId);
-  const planted = action.type === "PLANT" && nextTile?.crop !== null && nextTile?.crop !== undefined;
+  const planted = action.type === "PLANT"
+    && previousTile?.crop === null
+    && nextTile?.crop !== null
+    && nextTile?.crop !== undefined;
   const irrigated = (
     action.type === "IRRIGATE" || action.type === "IRRIGATE_ROUTE"
   ) && nextState.water.available < previousState.water.available;
   const removed = action.type === "REMOVE_IRRIGATION"
     && previousTile?.irrigation !== null
     && nextTile?.irrigation === null;
-  if (planted || irrigated || removed) {
+  const harvested = action.type === "HARVEST"
+    && previousTile?.crop !== null
+    && nextTile?.crop === null;
+  if (planted || irrigated || removed || harvested) {
     previewTileId = null;
   }
   setGameState(nextState);

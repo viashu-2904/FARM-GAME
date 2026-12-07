@@ -21,6 +21,7 @@ export function updateHud(
   elements,
   debugOverlay,
   irrigationPreview,
+  cropStatusMessage = null,
 ) {
   const seconds = Math.ceil(state.timer.remainingMs / 1000);
   const selectedCrop = selectedCropId === null ? null : getCropDefinition(selectedCropId);
@@ -34,7 +35,7 @@ export function updateHud(
   };
 
   elements.status.textContent = `${statusByPhase[state.phase]} · Water ${state.water.available.toFixed(1)}/${state.water.capacity}`;
-  elements.instructions.textContent = state.feedback?.message || (
+  elements.instructions.textContent = state.feedback?.message || cropStatusMessage || (
     state.phase === GAME_PHASE.PLAYING
       ? `${selectedCrop ? `${selectedCrop.name} selected · ` : "No crop selected · "}${TOOL_LABELS[selectedTool]}. Click/tap a tile; focus the board and use arrows + Enter. Esc deselects; P pauses, D toggles debug.`
       : "Plant crops on soil, route channels from the water source, then harvest ripe crops."

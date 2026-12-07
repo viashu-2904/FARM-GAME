@@ -4,7 +4,9 @@ import { recomputeIrrigationConnections } from "../simulation/placement.js";
 /**
  * @typedef {"MENU" | "PLAYING" | "PAUSED" | "LEVEL_WON" | "LEVEL_LOST" | "CAMPAIGN_COMPLETE"} GamePhase
  * @typedef {"soil" | "fertile-soil" | "dry" | "water-source" | "irrigation-channel" | "boundary" | "obstacle"} TerrainType
- * @typedef {{ type: string, growthMs: number, droughtMs: number }} Crop
+ * @typedef {"planted" | "growing" | "mature" | "withered"} CropStatus
+ * @typedef {"waiting" | "irrigated" | "insufficient-water" | "stored-moisture" | "mature" | "withered"} CropWaterStatus
+ * @typedef {{ type: string, growthMs: number, droughtMs: number, status: CropStatus, waterStatus: CropWaterStatus }} Crop
  * @typedef {{ connected: boolean, waterPerSecond: number, baseTerrain: TerrainType }} Irrigation
  * @typedef {{ id: string, row: number, column: number, terrain: TerrainType, crop: Crop | null, irrigation: Irrigation | null }} Tile
  * @typedef {{ available: number, capacity: number }} WaterState

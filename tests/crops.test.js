@@ -5,7 +5,12 @@ import {
   getCropVisualStage,
   isCropAvailable,
 } from "../src/levels/crops.js";
-import { applyPlayerAction, advanceSimulation } from "../src/simulation/rules.js";
+import {
+  applyPlayerAction,
+  advanceSimulation,
+  getCropPlacementError,
+  getCropStatusMessage,
+} from "../src/simulation/rules.js";
 import { createInitialGameState, transitionGameState } from "../src/state/game-state.js";
 
 function startLevel(index = 0) {
@@ -77,7 +82,13 @@ test("planting uses the selected definition, charges seeds, and enforces level a
   });
   const crop = planted.tiles.find((tile) => tile.id === "tile-2-1").crop;
 
-  assert.deepEqual(crop, { type: "bean", growthMs: 0, droughtMs: 0 });
+  assert.deepEqual(crop, {
+    type: "bean",
+    growthMs: 0,
+    droughtMs: 0,
+    status: "planted",
+    waterStatus: "waiting",
+  });
   assert.equal(planted.seeds.available, state.seeds.available - bean.seedCost);
   assert.equal(getCropVisualStage(bean, crop.growthMs).name, "Sprout");
 
@@ -110,9 +121,15 @@ test("crop water demand, drought tolerance, and harvest score come from crop dat
 
   const ripeTurnip = irrigated.tiles.find((tile) => tile.id === "tile-2-1").crop;
   assert.equal(ripeTurnip.growthMs, turnip.growthDurationMs);
+  assert.equal(ripeTurnip.status, "mature");
   assert.ok(Math.abs(irrigated.water.available - 19.2) < 1e-8);
   irrigated = applyPlayerAction(irrigated, { type: "HARVEST", tileId: "tile-2-1" });
   assert.equal(irrigated.score, turnip.scoreValue);
+  assert.equal(irrigated.tiles.find((tile) => tile.id === "tile-2-1").crop, null);
+  assert.match(irrigated.feedback.message, /Harvested Turnip: \+8 points/);
+  irrigated = applyPlayerAction(irrigated, { type: "HARVEST", tileId: "tile-2-1" });
+  assert.equal(irrigated.score, turnip.scoreValue);
+  assert.match(irrigated.feedback.message, /no crop/);
 
   const bean = CROP_DEFINITIONS.bean;
   let dry = startLevel();
@@ -125,6 +142,85 @@ test("crop water demand, drought tolerance, and harvest score come from crop dat
   const dryBean = dry.tiles.find((tile) => tile.id === "tile-2-4").crop;
   assert.equal(dryBean.growthMs, bean.droughtToleranceMs);
   assert.equal(dryBean.droughtMs, bean.droughtToleranceMs);
+  assert.equal(dryBean.status, "withered");
+  const failedHarvest = applyPlayerAction(dry, { type: "HARVEST", tileId: "tile-2-4" });
+  assert.equal(failedHarvest.score, 0);
+  assert.equal(failedHarvest.tiles.find((tile) => tile.id === "tile-2-4").crop, null);
+  assert.match(failedHarvest.feedback.message, /No yield/);
+});
+
+test("each irrigated crop consumes its own configured full-cycle water amount", () => {
+  for (const cropId of ["turnip", "bean"]) {
+    const definition = CROP_DEFINITIONS[cropId];
+    let state = startLevel();
+    state = applyPlayerAction(state, {
+      type: "PLANT",
+      tileId: "tile-2-1",
+      cropId,
+    });
+    state = advance(state, definition.growthDurationMs);
+
+    const channelUpkeep = state.level.irrigation.waterPerSecond
+      * definition.growthDurationMs / 1000;
+    assert.ok(Math.abs(
+      state.water.available
+      - (state.level.startingWater - channelUpkeep - definition.waterPerGrowthCycle),
+    ) < 1e-8);
+  }
+});
+
+test("planting, routing water, growing, and harvesting completes one crop lifecycle", () => {
+  let state = startLevel();
+  state = applyPlayerAction(state, {
+    type: "PLANT",
+    tileId: "tile-1-4",
+    cropId: "turnip",
+  });
+  let cropTile = state.tiles.find((tile) => tile.id === "tile-1-4");
+  assert.equal(cropTile.crop.status, "planted");
+  assert.match(getCropStatusMessage(state, cropTile), /no irrigation connection/);
+  assert.match(getCropPlacementError(state, cropTile, null), /no irrigation connection/);
+
+  state = applyPlayerAction(state, {
+    type: "IRRIGATE_ROUTE",
+    tileId: "tile-2-4",
+  });
+  assert.match(state.feedback.message, /Route placed/);
+  state = advance(state, CROP_DEFINITIONS.turnip.growthDurationMs);
+  cropTile = state.tiles.find((tile) => tile.id === "tile-1-4");
+  assert.equal(cropTile.crop.status, "mature");
+  assert.match(getCropStatusMessage(state, cropTile), /ripe.*8 points/);
+
+  state = applyPlayerAction(state, { type: "HARVEST", tileId: cropTile.id });
+  assert.equal(state.score, CROP_DEFINITIONS.turnip.scoreValue);
+  assert.equal(state.tiles.find((tile) => tile.id === cropTile.id).crop, null);
+});
+
+test("insufficient water reports its cause and watering relieves drought stress", () => {
+  let state = startLevel();
+  state = applyPlayerAction(state, {
+    type: "PLANT",
+    tileId: "tile-2-1",
+    cropId: "turnip",
+  });
+  state = {
+    ...state,
+    water: { ...state.water, available: 0 },
+  };
+  state = advance(state, 50);
+  let cropTile = state.tiles.find((tile) => tile.id === "tile-2-1");
+  assert.equal(cropTile.crop.waterStatus, "insufficient-water");
+  assert.match(getCropStatusMessage(state, cropTile), /insufficient water/);
+  assert.equal(cropTile.crop.droughtMs, 50);
+
+  state = {
+    ...state,
+    water: { ...state.water, available: 10 },
+  };
+  state = advance(state, 50);
+  cropTile = state.tiles.find((tile) => tile.id === "tile-2-1");
+  assert.equal(cropTile.crop.droughtMs, 0);
+  assert.equal(cropTile.crop.waterStatus, "irrigated");
 });
 
 test("seed shortage rejects planting without consuming seeds or changing the tile", () => {
