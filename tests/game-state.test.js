@@ -108,12 +108,16 @@ test("locked levels stay blocked; wins unlock replay and preserve each best scor
   };
   state = transitionGameState(state, { type: "WIN" });
   assert.equal(state.campaignProgress.unlockedLevelIndex, 1);
-  assert.equal(state.campaignProgress.bestScores["first-furrow"], 21);
+  assert.equal(state.outcome.scoreBreakdown.harvestYield, 13);
+  assert.equal(state.outcome.scoreBreakdown.objectiveBonus, 25);
+  assert.equal(state.campaignProgress.bestScores["first-furrow"], 58);
+  assert.deepEqual(state.campaignProgress.completedLevels, ["first-furrow"]);
+  assert.strictEqual(transitionGameState(state, { type: "WIN" }), state);
 
   const replay = transitionGameState(state, { type: "SELECT_LEVEL", levelIndex: 0 });
   assert.equal(replay.phase, GAME_PHASE.MENU);
   assert.equal(replay.levelIndex, 0);
-  assert.equal(replay.campaignProgress.bestScores["first-furrow"], 21);
+  assert.equal(replay.campaignProgress.bestScores["first-furrow"], 58);
 
   const nextLevel = transitionGameState(replay, { type: "SELECT_LEVEL", levelIndex: 1 });
   assert.equal(nextLevel.levelIndex, 1);
@@ -132,5 +136,24 @@ test("losing records the best score without unlocking another level", () => {
 
   assert.equal(lost.phase, GAME_PHASE.LEVEL_LOST);
   assert.equal(lost.campaignProgress.unlockedLevelIndex, 0);
-  assert.equal(lost.campaignProgress.bestScores["first-furrow"], 12);
+  assert.equal(lost.outcome.scoreBreakdown.harvestYield, 12);
+  assert.equal(lost.outcome.scoreBreakdown.objectiveBonus, 0);
+  assert.equal(lost.campaignProgress.bestScores["first-furrow"], 32);
+  assert.deepEqual(lost.campaignProgress.completedLevels, []);
+});
+
+test("returning from results enters the main menu without losing campaign progress", () => {
+  let state = transitionGameState(createInitialGameState(), { type: "START" });
+  state = {
+    ...state,
+    score: state.level.objective.targetScore,
+  };
+  state = transitionGameState(state, { type: "WIN" });
+  const menu = transitionGameState(state, { type: "MAIN_MENU" });
+
+  assert.equal(menu.phase, GAME_PHASE.MENU);
+  assert.equal(menu.levelIndex, 0);
+  assert.equal(menu.score, 0);
+  assert.equal(menu.campaignProgress.unlockedLevelIndex, 1);
+  assert.deepEqual(menu.campaignProgress.completedLevels, ["first-furrow"]);
 });

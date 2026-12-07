@@ -233,6 +233,69 @@ h1 {
   pointer-events: none;
 }
 
+.results-overlay {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  width: min(34rem, calc(100% - 1rem));
+  max-height: 96%;
+  overflow: auto;
+  padding: clamp(0.9rem, 3vw, 1.4rem);
+  transform: translate(-50%, -50%);
+  border: 1px solid #a6bd7f;
+  border-radius: 0.85rem;
+  background: rgb(25 39 30 / 98%);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 65%);
+}
+
+.results-overlay h2 {
+  margin: 0.2rem 0 0.4rem;
+  color: #fbf8e9;
+  font-size: clamp(1.2rem, 3vw, 1.7rem);
+  line-height: 1.15;
+}
+
+.results-overlay h2:focus {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.results-message,
+.results-breakdown,
+.results-summary {
+  margin: 0.4rem 0;
+  color: #d1d8ca;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.results-final-score {
+  display: block;
+  margin: 0.6rem 0 0.25rem;
+  color: var(--gold);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-breakdown {
+  color: #eff3e8;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.9rem;
+}
+
+.results-actions button {
+  min-height: 2.45rem;
+  padding: 0.4rem 0.6rem;
+}
+
 .tutorial-header {
   display: flex;
   align-items: center;
@@ -715,6 +778,30 @@ button:disabled {
 }
 
 @media (max-width: 520px) {
+  .results-overlay {
+    padding: 0.75rem;
+  }
+
+  .results-actions {
+    gap: 0.3rem;
+    margin-top: 0.55rem;
+  }
+
+  .results-actions button {
+    min-height: 2.1rem;
+    padding: 0.3rem;
+    font-size: 0.68rem;
+  }
+
+  .results-message,
+  .results-summary {
+    font-size: 0.68rem;
+  }
+
+  .results-breakdown {
+    font-size: 0.63rem;
+  }
+
   .tutorial-overlay {
     top: 0.5rem;
     left: 0.5rem;

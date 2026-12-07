@@ -79,6 +79,16 @@ const elements = {
   restartDialog: document.querySelector("#restart-dialog"),
   restartCancel: document.querySelector("#restart-cancel"),
   restartConfirm: document.querySelector("#restart-confirm"),
+  resultsPanel: document.querySelector("#results-panel"),
+  resultsTitle: document.querySelector("#results-title"),
+  resultsMessage: document.querySelector("#results-message"),
+  resultsFinalScore: document.querySelector("#results-final-score"),
+  resultsBreakdown: document.querySelector("#results-breakdown"),
+  resultsSummary: document.querySelector("#results-summary"),
+  resultsRetry: document.querySelector("#results-retry"),
+  resultsNext: document.querySelector("#results-next"),
+  resultsLevelSelect: document.querySelector("#results-level-select"),
+  resultsMainMenu: document.querySelector("#results-main-menu"),
   debug: document.querySelector("#debug-control"),
   tools: [...document.querySelectorAll("[data-tool]")],
   irrigationPatterns: document.querySelector("#irrigation-pattern-controls"),
@@ -133,7 +143,9 @@ let persistenceMessage = storedProgress.error || "";
 let tutorialState = createLevelOneTutorial();
 
 function renderTutorial() {
-  const isVisible = tutorialState.visible && state.level.id === LEVEL_ONE_ID;
+  const isVisible = tutorialState.visible
+    && state.level.id === LEVEL_ONE_ID
+    && [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase);
   elements.tutorialPanel.hidden = !isVisible;
   if (!isVisible) {
     return;
@@ -236,6 +248,12 @@ function setGameState(nextState) {
 
   const phaseChanged = state.phase !== nextState.phase;
   const levelChanged = state.levelIndex !== nextState.levelIndex;
+  const resultPhases = [
+    GAME_PHASE.LEVEL_WON,
+    GAME_PHASE.LEVEL_LOST,
+    GAME_PHASE.CAMPAIGN_COMPLETE,
+  ];
+  const focusResults = phaseChanged && resultPhases.includes(nextState.phase);
   const tutorialCropBefore = tutorialState.active
     && tutorialState.stepIndex === 4
     && state.level.id === LEVEL_ONE_ID
@@ -284,6 +302,9 @@ function setGameState(nextState) {
     });
   }
   refreshHud();
+  if (focusResults) {
+    elements.resultsTitle.focus({ preventScroll: true });
+  }
 }
 
 function startLevelOneTutorial({ reset = false } = {}) {
@@ -442,6 +463,47 @@ function confirmRestart() {
   }
   if (soundEnabled) {
     playSound("confirm");
+  }
+}
+
+function retryResult() {
+  const type = state.phase === GAME_PHASE.LEVEL_LOST ? "RETRY" : "RESTART";
+  const nextState = transitionGameState(state, { type });
+  setGameState(nextState);
+  if (nextState.phase === GAME_PHASE.PLAYING && nextState.level.id === LEVEL_ONE_ID) {
+    startLevelOneTutorial({ reset: true });
+  }
+  if (nextState.phase === GAME_PHASE.PLAYING) {
+    canvas.focus({ preventScroll: true });
+  }
+}
+
+function advanceFromResults() {
+  const nextState = transitionGameState(state, { type: "ADVANCE" });
+  setGameState(nextState);
+  if (nextState.phase === GAME_PHASE.PLAYING) {
+    canvas.focus({ preventScroll: true });
+  }
+}
+
+function returnToLevelSelect() {
+  const previousState = state;
+  const nextState = transitionGameState(state, {
+    type: "SELECT_LEVEL",
+    levelIndex: state.levelIndex,
+  });
+  setGameState(nextState);
+  if (nextState !== previousState) {
+    elements.levelSelect.focus({ preventScroll: true });
+  }
+}
+
+function returnToMainMenu() {
+  const previousState = state;
+  const nextState = transitionGameState(state, { type: "MAIN_MENU" });
+  setGameState(nextState);
+  if (nextState !== previousState) {
+    elements.primary.focus({ preventScroll: true });
   }
 }
 
@@ -799,6 +861,18 @@ elements.restartCancel.addEventListener("click", () => {
   elements.restartDialog.close();
 }, { signal: eventController.signal });
 elements.restartConfirm.addEventListener("click", confirmRestart, {
+  signal: eventController.signal,
+});
+elements.resultsRetry.addEventListener("click", retryResult, {
+  signal: eventController.signal,
+});
+elements.resultsNext.addEventListener("click", advanceFromResults, {
+  signal: eventController.signal,
+});
+elements.resultsLevelSelect.addEventListener("click", returnToLevelSelect, {
+  signal: eventController.signal,
+});
+elements.resultsMainMenu.addEventListener("click", returnToMainMenu, {
   signal: eventController.signal,
 });
 elements.restartDialog.addEventListener("click", (event) => {

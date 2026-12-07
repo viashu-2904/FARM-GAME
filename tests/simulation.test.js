@@ -93,6 +93,42 @@ test("pausing freezes timer and crop growth; timeout produces a terminal outcome
   assert.equal(lost.outcome.reason, "time");
 });
 
+test("resource loss waits for viable crops and unused seeds, then records an exact failure", () => {
+  const ready = startLevel();
+  const noWaterYet = {
+    ...ready,
+    water: { ...ready.water, available: 0 },
+  };
+  const canStillPlant = advanceSimulation(noWaterYet, 50);
+  assert.equal(canStillPlant.phase, GAME_PHASE.PLAYING);
+
+  const exhausted = {
+    ...canStillPlant,
+    seeds: { ...canStillPlant.seeds, available: 0 },
+  };
+  const lost = advanceSimulation(exhausted, 50);
+  assert.equal(lost.phase, GAME_PHASE.LEVEL_LOST);
+  assert.equal(lost.outcome.reason, "resources");
+  assert.equal(lost.outcome.scoreBreakdown.objectiveBonus, 0);
+
+  const growingCrop = {
+    ...exhausted,
+    tiles: exhausted.tiles.map((tile) => tile.id === "tile-2-1"
+      ? {
+        ...tile,
+        crop: {
+          type: "turnip",
+          growthMs: 100,
+          droughtMs: 0,
+          status: "growing",
+          waterStatus: "stored-moisture",
+        },
+      }
+      : tile),
+  };
+  assert.equal(advanceSimulation(growingCrop, 50).phase, GAME_PHASE.PLAYING);
+});
+
 test("the Level 2 gate telegraphs, blocks channels, and restores their flow on schedule", () => {
   let state = startTimedLevel();
   const gateChannelId = "tile-2-3";

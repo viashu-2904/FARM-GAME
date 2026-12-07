@@ -19,6 +19,12 @@ function formatTime(totalSeconds) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+function formatHarvestSummary(harvestedCrops) {
+  return Object.values(CROP_DEFINITIONS)
+    .map((crop) => `${crop.name} ${harvestedCrops[crop.id] || 0}`)
+    .join(" · ");
+}
+
 export function updateHud(
   state,
   selectedTool,
@@ -70,8 +76,8 @@ export function updateHud(
     [GAME_PHASE.MENU]: `Ready to farm · ${state.level.name}`,
     [GAME_PHASE.PLAYING]: `Season underway · ${state.level.name}`,
     [GAME_PHASE.PAUSED]: "Paused · the timer, crops, and hazards are frozen.",
-    [GAME_PHASE.LEVEL_WON]: `Level complete · ${state.score} points.`,
-    [GAME_PHASE.LEVEL_LOST]: `Season ended · ${state.score} points.`,
+    [GAME_PHASE.LEVEL_WON]: `Level complete · ${state.outcome?.score ?? state.score} points.`,
+    [GAME_PHASE.LEVEL_LOST]: `Season ended · ${state.outcome?.score ?? state.score} points.`,
     [GAME_PHASE.CAMPAIGN_COMPLETE]: "Campaign complete. Replay any unlocked level or start again.",
   };
 
@@ -116,6 +122,59 @@ export function updateHud(
       ? "Click or tap a tile to use the selected tool. Focus the board for arrow keys and Enter."
       : "Plant crops on soil, route channels from the water source, then harvest ripe crops."
   );
+  const terminal = [
+    GAME_PHASE.LEVEL_WON,
+    GAME_PHASE.LEVEL_LOST,
+    GAME_PHASE.CAMPAIGN_COMPLETE,
+  ].includes(state.phase) && state.outcome !== null;
+  const outcome = terminal ? state.outcome : null;
+  const scoreBreakdown = outcome?.scoreBreakdown;
+  const outcomeTitle = state.phase === GAME_PHASE.LEVEL_LOST
+    ? "Season ended"
+    : state.phase === GAME_PHASE.CAMPAIGN_COMPLETE
+      ? "Campaign complete"
+      : "Level complete";
+  const lossMessages = {
+    time: "The countdown expired before the objective was completed.",
+    seeds: "No seeds or growing crops remain, so the objective can no longer be completed.",
+    resources: "Water and seeds are exhausted, and no viable crops remain.",
+    unknown: "The season ended before the objective was completed.",
+  };
+  elements.resultsPanel.hidden = !terminal;
+  elements.resultsTitle.textContent = outcomeTitle;
+  elements.resultsMessage.textContent = outcome?.kind === "lost"
+    ? lossMessages[outcome.reason] || lossMessages.unknown
+    : state.phase === GAME_PHASE.CAMPAIGN_COMPLETE
+      ? "You completed all four seasons. Replay a level or return to the main menu."
+      : `${state.level.name} objective complete.`;
+  elements.resultsFinalScore.textContent = `Final score: ${outcome?.score ?? 0}`;
+  elements.resultsBreakdown.textContent = scoreBreakdown
+    ? `Harvest yield ${scoreBreakdown.harvestYield} + objective ${scoreBreakdown.objectiveBonus} + water efficiency ${scoreBreakdown.waterEfficiencyBonus} + time ${scoreBreakdown.timeBonus}`
+    : "";
+  const harvestSummary = outcome
+    ? formatHarvestSummary(outcome.harvestedCrops)
+    : "";
+  elements.resultsSummary.textContent = outcome
+    ? [
+      `Harvest: ${harvestSummary}.`,
+      `Water used: ${outcome.waterUsed.toFixed(1)} / ${state.level.startingWater}; remaining: ${outcome.waterRemaining.toFixed(1)}.`,
+      timerEnabled
+        ? `Time left: ${formatTime(Math.ceil(outcome.timeRemainingMs / 1000))}.`
+        : "",
+    ].filter(Boolean).join(" ")
+    : "";
+  elements.resultsRetry.textContent = state.phase === GAME_PHASE.CAMPAIGN_COMPLETE
+    ? "Replay campaign"
+    : outcome?.kind === "lost"
+      ? "Retry level"
+      : "Replay level";
+  elements.resultsRetry.hidden = !terminal;
+  elements.resultsNext.textContent = state.levelIndex + 1 >= CAMPAIGN_LEVELS.length
+    ? "Finish campaign"
+    : "Next level";
+  elements.resultsNext.hidden = state.phase !== GAME_PHASE.LEVEL_WON;
+  elements.resultsLevelSelect.hidden = !terminal;
+  elements.resultsMainMenu.hidden = !terminal;
   elements.selectedCrop.textContent = selectedCrop?.name || "None";
   elements.selectedTool.textContent = TOOL_LABELS[selectedTool] || "None";
   for (const [index, option] of elements.levelOptions.entries()) {
@@ -134,7 +193,12 @@ export function updateHud(
   elements.levelSelect.disabled = [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase);
   elements.tutorialReplay.hidden = state.level.id !== "first-furrow";
 
-  elements.primary.hidden = state.phase === GAME_PHASE.PLAYING;
+  elements.primary.hidden = [
+    GAME_PHASE.PLAYING,
+    GAME_PHASE.LEVEL_WON,
+    GAME_PHASE.LEVEL_LOST,
+    GAME_PHASE.CAMPAIGN_COMPLETE,
+  ].includes(state.phase);
   elements.primary.textContent = ({
     [GAME_PHASE.MENU]: "Start level",
     [GAME_PHASE.PAUSED]: "Resume",
@@ -144,7 +208,12 @@ export function updateHud(
   })[state.phase] || "";
   elements.pause.disabled = ![GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase);
   elements.pause.textContent = state.phase === GAME_PHASE.PAUSED ? "Resume" : "Pause";
-  elements.restart.hidden = state.phase === GAME_PHASE.MENU;
+  elements.restart.hidden = [
+    GAME_PHASE.MENU,
+    GAME_PHASE.LEVEL_WON,
+    GAME_PHASE.LEVEL_LOST,
+    GAME_PHASE.CAMPAIGN_COMPLETE,
+  ].includes(state.phase);
   elements.debug.textContent = `Debug: ${debugOverlay ? "On" : "Off"}`;
   elements.debug.setAttribute("aria-pressed", String(debugOverlay));
   elements.sound.disabled = !soundAvailable;

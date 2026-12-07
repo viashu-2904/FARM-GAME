@@ -7,6 +7,7 @@ import {
   recordCampaignWin,
   validateCampaignProgress,
 } from "../persistence/campaign-progress.js";
+import { createOutcomeSnapshot } from "../simulation/scoring.js";
 
 /**
  * @typedef {"MENU" | "PLAYING" | "PAUSED" | "LEVEL_WON" | "LEVEL_LOST" | "CAMPAIGN_COMPLETE"} GamePhase
@@ -21,8 +22,9 @@ import {
  * @typedef {{ elapsedMs: number, count: number }} HazardState
  * @typedef {{ elapsedMs: number, phaseIndex: number, shiftCount: number }} GeometryState
  * @typedef {{ message: string, remainingMs: number }} GameFeedback
- * @typedef {{ kind: "won" | "lost" | "campaign-complete", reason: string | null, score: number }} Outcome
- * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "SELECT_LEVEL" | "FEEDBACK"} GameStateEventType
+ * @typedef {{ harvestYield: number, objectiveBonus: number, waterEfficiencyBonus: number, timeBonus: number, total: number }} ScoreBreakdown
+ * @typedef {{ kind: "won" | "lost" | "campaign-complete", reason: string | null, score: number, scoreBreakdown: ScoreBreakdown, harvestedCrops: Record<string, number>, waterRemaining: number, waterUsed: number, timeRemainingMs: number }} Outcome
+ * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "SELECT_LEVEL" | "MAIN_MENU" | "FEEDBACK"} GameStateEventType
  * @typedef {{ type: GameStateEventType, reason?: string, message?: string, levelIndex?: number }} GameStateEvent
  * @typedef {object} GameState
  * @property {GamePhase} phase
@@ -36,7 +38,7 @@ import {
  * @property {GeometryState} geometry
  * @property {number} score
  * @property {Record<string, number>} harvestedCrops
- * @property {{ unlockedLevelIndex: number, bestScores: Record<string, number> }} campaignProgress
+ * @property {{ unlockedLevelIndex: number, bestScores: Record<string, number>, completedLevels: string[] }} campaignProgress
  * @property {Outcome | null} outcome
  * @property {GameFeedback | null} feedback
  */
@@ -146,13 +148,14 @@ export function transitionGameState(state, event) {
       return state.phase === GAME_PHASE.PAUSED
         ? { ...state, phase: GAME_PHASE.PLAYING }
         : state;
-    case "WIN":
+    case "WIN": {
       if (
         state.phase !== GAME_PHASE.PLAYING
         || !isLevelObjectiveComplete(state)
       ) {
         return state;
       }
+      const winOutcome = createOutcomeSnapshot(state, "won", null);
       return {
         ...state,
         phase: GAME_PHASE.LEVEL_WON,
@@ -160,31 +163,40 @@ export function transitionGameState(state, event) {
           state.campaignProgress,
           state.levelIndex,
           state.score,
+          winOutcome.score,
         ),
-        outcome: { kind: "won", reason: null, score: state.score },
+        outcome: winOutcome,
       };
-    case "LOSE":
-      return state.phase === GAME_PHASE.PLAYING
-        ? {
-          ...state,
-          phase: GAME_PHASE.LEVEL_LOST,
-          campaignProgress: recordCampaignScore(
-            state.campaignProgress,
-            state.levelIndex,
-            state.score,
-          ),
-          outcome: { kind: "lost", reason: event.reason || "unknown", score: state.score },
-        }
-        : state;
+    }
+    case "LOSE": {
+      if (state.phase !== GAME_PHASE.PLAYING) {
+        return state;
+      }
+      const loseOutcome = createOutcomeSnapshot(
+        state,
+        "lost",
+        event.reason || "unknown",
+      );
+      return {
+        ...state,
+        phase: GAME_PHASE.LEVEL_LOST,
+        campaignProgress: recordCampaignScore(
+          state.campaignProgress,
+          state.levelIndex,
+          loseOutcome.score,
+        ),
+        outcome: loseOutcome,
+      };
+    }
     case "ADVANCE":
-      if (state.phase !== GAME_PHASE.LEVEL_WON) {
+      if (state.phase !== GAME_PHASE.LEVEL_WON || state.outcome?.kind !== "won") {
         return state;
       }
       if (state.levelIndex + 1 >= CAMPAIGN_LEVELS.length) {
         return {
           ...state,
           phase: GAME_PHASE.CAMPAIGN_COMPLETE,
-          outcome: { kind: "campaign-complete", reason: null, score: state.score },
+          outcome: { ...state.outcome, kind: "campaign-complete" },
         };
       }
       if (!canSelectCampaignLevel(state.campaignProgress, state.levelIndex + 1)) {
@@ -195,6 +207,14 @@ export function transitionGameState(state, event) {
         GAME_PHASE.PLAYING,
         state.campaignProgress,
       );
+    case "MAIN_MENU":
+      return [
+        GAME_PHASE.LEVEL_WON,
+        GAME_PHASE.LEVEL_LOST,
+        GAME_PHASE.CAMPAIGN_COMPLETE,
+      ].includes(state.phase)
+        ? createLevelState(0, GAME_PHASE.MENU, state.campaignProgress)
+        : state;
     case "RETRY":
       return state.phase === GAME_PHASE.LEVEL_LOST
         && canSelectCampaignLevel(state.campaignProgress, state.levelIndex)

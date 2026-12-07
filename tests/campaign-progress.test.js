@@ -39,7 +39,10 @@ test("campaign completion unlocks the next level and retains the best score", ()
   const bestAttempt = recordCampaignScore(progress, 0, 12);
   assert.equal(bestAttempt.bestScores["first-furrow"], 12);
   assert.equal(bestAttempt.unlockedLevelIndex, 0);
-  assert.throws(() => recordCampaignWin(progress, 0, 10), /completed objective/);
+  assert.throws(() => recordCampaignWin(progress, 0, 7), /completed objective/);
+  const scoredWin = recordCampaignWin(progress, 0, 8, 53);
+  assert.equal(scoredWin.bestScores["first-furrow"], 53);
+  assert.deepEqual(scoredWin.completedLevels, ["first-furrow"]);
 });
 
 test("campaign progress persists and invalid storage is reported", () => {
@@ -59,7 +62,7 @@ test("campaign progress persists and invalid storage is reported", () => {
       unlockedLevelIndex: 2,
       bestScores: { "first-furrow": 24 },
     }, storage),
-    /not backed by completed objectives/,
+    /not backed by completed objective/,
   );
 });
 
@@ -73,5 +76,8 @@ test("saved Level 3 unlocks remain valid after the mixed-harvest objective chang
     },
   };
 
-  assert.deepEqual(validateCampaignProgress(legacyProgress), legacyProgress);
+  assert.deepEqual(validateCampaignProgress(legacyProgress), {
+    ...legacyProgress,
+    completedLevels: ["first-furrow", "better-rows", "waters-edge"],
+  });
 });

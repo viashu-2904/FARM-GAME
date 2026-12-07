@@ -30,6 +30,7 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/simulation/rules.js` | Player action rules and deterministic timer, growth, water, and hazard updates |
 | `src/simulation/placement.js` | Placement eligibility, orthogonal irrigation routing, and crop connectivity |
 | `src/simulation/geometry.js` | Apply scheduled terrain phases and recompute irrigation after a gate shift |
+| `src/simulation/scoring.js` | Deterministic final-score breakdown and immutable outcome snapshots |
 | `src/levels/campaign.js` | Validated four-level registry: grids, sources, crops, objectives, timers, geometry hazards, and difficulty |
 | `src/levels/crops.js` | Data-driven crop costs, growth, water/drought rules, and visual stages |
 | `src/tutorial/level-one-tutorial.js` | Level 1 tutorial steps and event-gated progression |
@@ -39,7 +40,7 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/input/controls.js` | Screen/grid conversion, pointer-to-tile mapping, and tool action creation |
 | `src/ui/hud.js` | State-driven level, resource, crop, selection, and control displays |
 | `src/audio/audio.js` | User-enabled synthesized action cues via the Web Audio API |
-| `src/persistence/campaign-progress.js` | Versioned local progress validation, unlocks, and best scores |
+| `src/persistence/campaign-progress.js` | Versioned local progress validation, completed-level records, unlocks, and best final scores |
 
 Simulation is independent of Canvas, DOM, input, and browser storage. The
 50ms fixed step is fed by a bounded animation-frame accumulator. Only the
@@ -108,6 +109,27 @@ shift occur at 15 seconds. All four crops are mature, the route remains
 connected, 1 water remains after the levy, and harvesting wins with 27 seconds
 left. Water accounting is 38 - 15 setup - 13.5 channel upkeep - 7.5 crop
 growth - 1 levy = 1. This strategy is exercised by the Level 4 simulation test.
+
+## Scoring, outcomes, and results
+
+The HUD objective meter tracks harvested crop yield, which determines whether
+the level's harvest objective is complete. A terminal result uses this formula:
+
+`final = harvest yield + 25 objective points on a win + floor(20 × water remaining ÷ water capacity) + whole seconds remaining on a timed win`
+
+Losses receive no objective or time bonus, but retain any water-efficiency
+bonus. Help and the results panel expose each score component. The outcome
+snapshot also records crop harvest counts, water used/remaining, and time
+remaining. Best-score storage uses final scores; a separate completed-level
+record backs campaign unlocks so a high-scoring loss can never unlock a level.
+
+Timed levels end when their countdown reaches zero. Any level also ends when
+no viable crop remains and the seed supply is exhausted; an empty water tank
+alone is not a loss while seeds remain, because stored moisture may still
+support a crop. Remaining live crops can mature or be harvested before
+resource exhaustion is declared. Result actions provide retry/replay, next level or
+campaign finish, level selection, and return to the main menu as appropriate.
+Gameplay input remains disabled in all outcome phases.
 
 Pointer input uses primary `pointerdown` events, with touch's default follow-up
 behavior prevented; it does not register parallel click/touch handlers. With
@@ -194,7 +216,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 13. Implement the Level 1 objective and completion/retry flow.
 14. Implement Level 2's supplied shifting-geometry and countdown requirements.
 15. Implement Level 3's supplied mixed-crop objective and route trade-offs.
-16. Implement the Level 4 mastery challenge and campaign completion flow.
+16. Implement the Level 4 mastery challenge, consistent scoring, explicit outcomes, and campaign results flow.
 17. Add tuning data and validate difficulty/progression across the campaign.
 18. Add persistence for supported progress and player settings.
 19. Add audio hooks, settings, and respectful browser audio activation.
@@ -227,6 +249,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - [x] Implement Level 2's telegraphed shifting gate, countdown, pause freeze, connection updates, and balanced win path.
 - [x] Implement Level 3's required Turnip/Bean/Melon harvest and two viable ridge-crossing water routes.
 - [x] Implement Level 4's mixed harvest, shifting gates, constrained water route, short countdown, and tested winning strategy.
+- [x] Add a deterministic final-score breakdown, resource-exhaustion losses, persisted win records, and accessible results actions.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm the original Level 1 brief and compare the Level 2 request with its source brief when available.

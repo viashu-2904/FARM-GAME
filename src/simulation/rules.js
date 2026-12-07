@@ -32,6 +32,17 @@ const TILE_ACTIONS = new Set([
   "HARVEST",
 ]);
 
+function getResourceFailureReason(state) {
+  const hasViableCrop = state.tiles.some((tile) => (
+    tile.crop !== null && tile.crop.status !== "withered"
+  ));
+  if (hasViableCrop || state.seeds.available > 0) {
+    return null;
+  }
+
+  return state.water.available <= 0 ? "resources" : "seeds";
+}
+
 export function getCropPlacementError(state, tile, cropId) {
   if (tile === null || tile === undefined) {
     return "That point is outside the farm grid.";
@@ -499,7 +510,14 @@ export function advanceSimulation(state, deltaMs) {
       : null,
   };
 
-  return state.level.timer.enabled && remainingMs <= 0
-    ? transitionGameState(nextState, { type: "LOSE", reason: "time" })
-    : nextState;
+  if (state.level.timer.enabled && remainingMs <= 0) {
+    return transitionGameState(nextState, { type: "LOSE", reason: "time" });
+  }
+  const resourceFailureReason = getResourceFailureReason(nextState);
+  return resourceFailureReason === null
+    ? nextState
+    : transitionGameState(nextState, {
+      type: "LOSE",
+      reason: resourceFailureReason,
+    });
 }

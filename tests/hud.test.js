@@ -75,6 +75,16 @@ function createHudElements() {
     pause: createButton(),
     restart: createButton(),
     sound: createButton(),
+    resultsPanel: createButton(),
+    resultsTitle: { textContent: "" },
+    resultsMessage: { textContent: "" },
+    resultsFinalScore: { textContent: "" },
+    resultsBreakdown: { textContent: "" },
+    resultsSummary: { textContent: "" },
+    resultsRetry: createButton(),
+    resultsNext: createButton(),
+    resultsLevelSelect: createButton(),
+    resultsMainMenu: createButton(),
     tutorialReplay: createButton(),
     debug: createButton(),
     tools: ["plant", "irrigate", "harvest", "remove"].map((tool) => createButton({ tool })),
@@ -242,4 +252,70 @@ test("Level 3 shows its complete crop mix and live harvest counts before play", 
     elements.levelObjective.textContent,
     /Harvest mix: Turnip 1\/1 · Bean 0\/1 · Melon 0\/1/,
   );
+});
+
+test("the results panel shows final score factors, harvest summary, and phase-appropriate actions", () => {
+  const baseState = createInitialGameState();
+  const elements = createHudElements();
+  const state = {
+    ...baseState,
+    phase: GAME_PHASE.LEVEL_LOST,
+    score: 16,
+    water: { ...baseState.water, available: 5 },
+    timer: { ...baseState.timer, remainingMs: 0 },
+    harvestedCrops: { turnip: 1, bean: 1 },
+    outcome: {
+      kind: "lost",
+      reason: "time",
+      score: 18,
+      scoreBreakdown: {
+        harvestYield: 16,
+        objectiveBonus: 0,
+        waterEfficiencyBonus: 2,
+        timeBonus: 0,
+        total: 18,
+      },
+      harvestedCrops: { turnip: 1, bean: 1 },
+      waterRemaining: 5,
+      waterUsed: 35,
+      timeRemainingMs: 0,
+    },
+  };
+
+  updateHud(state, "plant", "turnip", "single", elements, false, null);
+
+  assert.equal(elements.resultsPanel.hidden, false);
+  assert.equal(elements.resultsTitle.textContent, "Season ended");
+  assert.match(elements.resultsMessage.textContent, /countdown expired/);
+  assert.equal(elements.resultsFinalScore.textContent, "Final score: 18");
+  assert.equal(
+    elements.resultsBreakdown.textContent,
+    "Harvest yield 16 + objective 0 + water efficiency 2 + time 0",
+  );
+  assert.match(elements.resultsSummary.textContent, /Turnip 1 · Bean 1 · Melon 0/);
+  assert.match(elements.resultsSummary.textContent, /Water used: 35\.0 \/ 40/);
+  assert.equal(elements.resultsRetry.textContent, "Retry level");
+  assert.equal(elements.resultsNext.hidden, true);
+  assert.equal(elements.resultsLevelSelect.hidden, false);
+  assert.equal(elements.resultsMainMenu.hidden, false);
+
+  const finalLevelWin = {
+    ...state,
+    phase: GAME_PHASE.LEVEL_WON,
+    levelIndex: CAMPAIGN_LEVELS.length - 1,
+    level: CAMPAIGN_LEVELS[CAMPAIGN_LEVELS.length - 1],
+    outcome: { ...state.outcome, kind: "won" },
+  };
+  updateHud(finalLevelWin, "plant", "turnip", "single", elements, false, null);
+  assert.equal(elements.resultsNext.hidden, false);
+  assert.equal(elements.resultsNext.textContent, "Finish campaign");
+
+  updateHud({
+    ...finalLevelWin,
+    phase: GAME_PHASE.CAMPAIGN_COMPLETE,
+    outcome: { ...finalLevelWin.outcome, kind: "campaign-complete" },
+  }, "plant", "turnip", "single", elements, false, null);
+  assert.equal(elements.resultsNext.hidden, true);
+  assert.equal(elements.resultsRetry.textContent, "Replay campaign");
+  assert.match(elements.resultsMessage.textContent, /all four seasons/);
 });

@@ -98,6 +98,26 @@
           <h2 id="tutorial-title"></h2>
           <p id="tutorial-instructions"></p>
         </aside>
+        <section
+          id="results-panel"
+          class="results-overlay"
+          aria-labelledby="results-title"
+          aria-live="polite"
+          hidden
+        >
+          <p class="eyebrow">SEASON RESULTS</p>
+          <h2 id="results-title" tabindex="-1">Level complete</h2>
+          <p id="results-message" class="results-message"></p>
+          <strong id="results-final-score" class="results-final-score"></strong>
+          <p id="results-breakdown" class="results-breakdown"></p>
+          <p id="results-summary" class="results-summary"></p>
+          <div class="results-actions">
+            <button id="results-retry" type="button">Replay level</button>
+            <button id="results-next" type="button">Next level</button>
+            <button id="results-level-select" type="button">Level select</button>
+            <button id="results-main-menu" type="button">Main menu</button>
+          </div>
+        </section>
       </section>
 
       <footer class="game-footer">
@@ -209,7 +229,11 @@
             </section>
             <section>
               <h3>Campaign progress</h3>
-              <p>Winning unlocks the next level. Use the Campaign level picker between seasons to replay unlocked levels; it shows locked levels and your best score for each level.</p>
+              <p>Winning unlocks the next level. Use the Campaign level picker between seasons to replay unlocked levels; it shows locked levels and your best final score for each level. A season ends if the timer expires, or if you run out of seeds and have no viable crops left.</p>
+            </section>
+            <section>
+              <h3>Scoring and results</h3>
+              <p>Final score = harvested crop yield + 25 points for completing the objective + up to 20 water-efficiency points (20 × water remaining ÷ water capacity, rounded down) + one point per whole second left on a timed win. Losses earn no objective or time bonus. Results show each factor, harvest counts, and water used/remaining.</p>
             </section>
             <section>
               <h3>Level 2: shifting gate</h3>
