@@ -3,6 +3,12 @@
 Farm Tactician is a vanilla JavaScript Canvas strategy game. It requires Node.js
 20+ and npm; no build step is needed.
 
+The game uses only local JavaScript, CSS, Canvas-drawn art, browser audio, and
+localStorage. It makes no third-party network requests or permission prompts.
+Once served locally or loaded, the full campaign can be played without an
+internet connection. Development diagnostics are available only on localhost
+with `?debug=1`; they are hidden on production hosts.
+
 ## Run locally
 
 ```sh

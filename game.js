@@ -18,6 +18,8 @@ import {
   isCropAvailable,
 } from "./src/levels/crops.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "./src/state/game-state.js";
+import { createAnimationLoop } from "./src/runtime/animation-loop.js";
+import { isDebugModeAvailable } from "./src/runtime/debug-mode.js";
 import { updateHud } from "./src/ui/hud.js";
 import {
   loadCampaignProgress,
@@ -40,7 +42,6 @@ import {
 const LEVEL_ONE_ID = "first-furrow";
 
 const FIXED_STEP_MS = 50;
-const MAX_FRAME_DELTA_MS = 250;
 const MAX_PIXEL_RATIO = 3;
 const canvas = document.querySelector("#game-canvas");
 const context = canvas?.getContext("2d");
@@ -103,6 +104,7 @@ const elements = {
   irrigationPreview: document.querySelector("#irrigation-preview"),
   crops: [...document.querySelectorAll("[data-crop]")],
 };
+const debugModeAvailable = isDebugModeAvailable(window.location);
 
 if (
   !canvas
@@ -127,6 +129,7 @@ if (
   throw new Error("Farm Tactician requires its Canvas and application controls.");
 }
 
+elements.debug.hidden = !debugModeAvailable;
 const eventController = new AbortController();
 const resizeObserver = new ResizeObserver(resizeCanvas);
 const reducedMotionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -136,11 +139,10 @@ let selectedTool = "plant";
 let irrigationPattern = "single";
 let selectedCropId = DEFAULT_CROP_ID;
 let viewport = null;
+let placementPreview = null;
 let previewTileId = null;
 let keyboardCursor = { row: 2, column: 1 };
 let keyboardCursorActive = false;
-let animationFrameId = 0;
-let lastTimestamp = null;
 let accumulator = 0;
 let lastHudSignature = "";
 let lastAnnouncement = "";
@@ -228,7 +230,7 @@ function recordTutorialEvent(event) {
 }
 
 function refreshHud() {
-  const placementPreview = getPlacementPreview();
+  placementPreview = getPlacementPreview();
   const previewTile = previewTileId === null
     ? null
     : state.tiles.find((tile) => tile.id === previewTileId);
@@ -577,12 +579,7 @@ function resizeCanvas() {
   };
 }
 
-function frame(timestamp) {
-  const frameDelta = lastTimestamp === null
-    ? 0
-    : Math.min(Math.max(timestamp - lastTimestamp, 0), MAX_FRAME_DELTA_MS);
-  lastTimestamp = timestamp;
-
+function renderFrame(timestamp, frameDelta) {
   if (state.phase === GAME_PHASE.PLAYING) {
     accumulator += frameDelta;
     while (accumulator >= FIXED_STEP_MS && state.phase === GAME_PHASE.PLAYING) {
@@ -599,13 +596,40 @@ function frame(timestamp) {
       state,
       viewport,
       debugOverlay,
-      getPlacementPreview(),
+      placementPreview,
       timestamp,
       reducedMotion,
       harvestEffect,
     );
   }
-  animationFrameId = window.requestAnimationFrame(frame);
+}
+
+const animationLoop = createAnimationLoop(renderFrame, {
+  maxDeltaMs: 250,
+});
+
+function handleVisibilityChange() {
+  accumulator = 0;
+  animationLoop.resetClock();
+  if (document.hidden) {
+    animationLoop.stop();
+  } else {
+    animationLoop.start();
+  }
+}
+
+function handlePageHide(event) {
+  animationLoop.stop();
+  accumulator = 0;
+  if (!event.persisted) {
+    cleanup();
+  }
+}
+
+function handlePageShow(event) {
+  if (event.persisted && !document.hidden) {
+    animationLoop.start();
+  }
 }
 
 function handlePrimaryControl(event) {
@@ -1046,6 +1070,9 @@ function handleKeyDown(event) {
     return;
   }
   if (key === "d" && boardOrPageFocused) {
+    if (!debugModeAvailable) {
+      return;
+    }
     event.preventDefault();
     debugOverlay = !debugOverlay;
     refreshHud();
@@ -1191,6 +1218,9 @@ elements.resetProgressDialog.addEventListener("keydown", closeDialogOnEscape, {
   signal: eventController.signal,
 });
 elements.debug.addEventListener("click", () => {
+  if (!debugModeAvailable) {
+    return;
+  }
   debugOverlay = !debugOverlay;
   refreshHud();
 }, { signal: eventController.signal });
@@ -1223,17 +1253,24 @@ reducedMotionPreference.addEventListener("change", (event) => {
   reducedMotion = event.matches;
 }, { signal: eventController.signal });
 window.addEventListener("resize", resizeCanvas, { signal: eventController.signal });
-window.addEventListener("pagehide", cleanup, {
-  once: true,
+document.addEventListener("visibilitychange", handleVisibilityChange, {
+  signal: eventController.signal,
+});
+window.addEventListener("pagehide", handlePageHide, {
+  signal: eventController.signal,
+});
+window.addEventListener("pageshow", handlePageShow, {
   signal: eventController.signal,
 });
 resizeObserver.observe(canvas);
 resizeCanvas();
 refreshHud();
-animationFrameId = window.requestAnimationFrame(frame);
+if (!document.hidden) {
+  animationLoop.start();
+}
 
 function cleanup() {
-  window.cancelAnimationFrame(animationFrameId);
+  animationLoop.stop();
   resizeObserver.disconnect();
   eventController.abort();
 }

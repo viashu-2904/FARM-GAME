@@ -44,6 +44,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, {
       "Content-Length": contents.length,
       "Content-Type": contentType,
+      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
       "X-Content-Type-Options": "nosniff",
     });
     response.end(contents);

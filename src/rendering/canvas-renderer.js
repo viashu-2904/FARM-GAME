@@ -7,7 +7,7 @@ import {
 } from "./board-layout.js";
 import { TERRAIN } from "../levels/campaign.js";
 import { getCropDefinition, getCropVisualStage } from "../levels/crops.js";
-import { canPlaceIrrigationChannel, canPlantOnTile, getOrthogonalNeighbors, isRoutableTile } from "../simulation/placement.js";
+import { canPlaceIrrigationChannel, canPlantOnTile, isRoutableTile } from "../simulation/placement.js";
 
 const PALETTE = Object.freeze({
   field: "#203327",
@@ -46,6 +46,60 @@ const CROP_STATUS_LABELS = Object.freeze({
   mature: "RIPE",
   withered: "WITHERED",
 });
+
+const FERTILE_SEED_MARKS = Object.freeze([
+  Object.freeze([17, 15]),
+  Object.freeze([54, 53]),
+  Object.freeze([58, 18]),
+  Object.freeze([14, 56]),
+]);
+const DRY_GROUND_CRACKS = Object.freeze([
+  Object.freeze([20, 17, -5, 10]),
+  Object.freeze([50, 20, 5, 11]),
+  Object.freeze([37, 51, -7, 9]),
+]);
+const FLOW_LINE_DASH = Object.freeze([3, 13]);
+const GROWTH_LINE_DASH = Object.freeze([3, 3]);
+const POINTER_PREVIEW_DASH = Object.freeze([8, 3]);
+const KEYBOARD_PREVIEW_DASH = Object.freeze([6, 4]);
+const HAZARD_LINE_DASH = Object.freeze([7, 4]);
+const SOLID_LINE_DASH = Object.freeze([]);
+
+const levelRenderLayouts = new WeakMap();
+
+function getLevelRenderLayout(level) {
+  let layout = levelRenderLayouts.get(level);
+  if (layout !== undefined) {
+    return layout;
+  }
+
+  const tileCount = level.rows * level.columns;
+  const boundsByIndex = new Array(tileCount);
+  const neighborsByIndex = new Array(tileCount);
+  const tileIndexById = new Map();
+  for (let row = 0; row < level.rows; row += 1) {
+    for (let column = 0; column < level.columns; column += 1) {
+      const index = row * level.columns + column;
+      boundsByIndex[index] = getTileBounds({ row, column }, level);
+      tileIndexById.set(`tile-${row}-${column}`, index);
+      const neighbors = [];
+      if (row > 0) neighbors.push(index - level.columns);
+      if (row + 1 < level.rows) neighbors.push(index + level.columns);
+      if (column > 0) neighbors.push(index - 1);
+      if (column + 1 < level.columns) neighbors.push(index + 1);
+      neighborsByIndex[index] = neighbors;
+    }
+  }
+
+  layout = {
+    board: getBoardBounds(level),
+    boundsByIndex,
+    neighborsByIndex,
+    tileIndexById,
+  };
+  levelRenderLayouts.set(level, layout);
+  return layout;
+}
 
 function roundedRect(context, x, y, width, height, radius) {
   const corner = Math.min(radius, width / 2, height / 2);
@@ -102,7 +156,7 @@ function drawSoil(context, bounds, fertile = false) {
   }
   if (fertile) {
     context.fillStyle = PALETTE.fertileLight;
-    for (const [x, y] of [[17, 15], [54, 53], [58, 18], [14, 56]]) {
+    for (const [x, y] of FERTILE_SEED_MARKS) {
       context.beginPath();
       context.ellipse(bounds.left + x, bounds.top + y, 3, 1.7, -0.5, 0, Math.PI * 2);
       context.fill();
@@ -116,7 +170,7 @@ function drawDryGround(context, bounds) {
   context.strokeStyle = PALETTE.dryLight;
   context.lineWidth = 2;
   context.lineCap = "round";
-  for (const [x, y, dx, dy] of [[20, 17, -5, 10], [50, 20, 5, 11], [37, 51, -7, 9]]) {
+  for (const [x, y, dx, dy] of DRY_GROUND_CRACKS) {
     context.beginPath();
     context.moveTo(bounds.left + x, bounds.top + y);
     context.lineTo(bounds.left + x + dx, bounds.top + y + dy);
@@ -212,8 +266,17 @@ function drawTerrain(context, tile, bounds, timeMs, reducedMotion) {
   }
 }
 
-function drawIrrigation(context, tile, tiles, level, timeMs, reducedMotion) {
-  const bounds = getTileBounds(tile, level);
+function drawIrrigation(
+  context,
+  tile,
+  tiles,
+  level,
+  bounds,
+  neighborIndices,
+  boundsByIndex,
+  timeMs,
+  reducedMotion,
+) {
   const centerX = bounds.left + bounds.width / 2;
   const centerY = bounds.top + bounds.height / 2;
   const connected = tile.irrigation.connected && !tile.geometryBlocked;
@@ -236,42 +299,47 @@ function drawIrrigation(context, tile, tiles, level, timeMs, reducedMotion) {
     return;
   }
 
-  const neighbors = getOrthogonalNeighbors(tile, tiles).filter(isRoutableTile);
-  const connections = neighbors.length === 0
-    ? [{ x: centerX - 18, y: centerY }, { x: centerX + 18, y: centerY }]
-    : neighbors.map((neighbor) => {
-      const neighborBounds = getTileBounds(neighbor, level);
-      return {
-        x: neighborBounds.left + neighborBounds.width / 2,
-        y: neighborBounds.top + neighborBounds.height / 2,
-      };
-    });
-
   context.lineCap = "round";
-  for (const endpoint of connections) {
-    context.strokeStyle = "#1c393b";
-    context.lineWidth = 19;
-    context.beginPath();
-    context.moveTo(centerX, centerY);
-    context.lineTo(endpoint.x, endpoint.y);
-    context.stroke();
-    context.strokeStyle = connected ? PALETTE.water : "#b38a58";
-    context.lineWidth = 13;
-    context.beginPath();
-    context.moveTo(centerX, centerY);
-    context.lineTo(endpoint.x, endpoint.y);
-    context.stroke();
-    if (connected && !reducedMotion) {
-      context.strokeStyle = PALETTE.channelFlow;
-      context.lineWidth = 3;
-      context.setLineDash([3, 13]);
-      context.lineDashOffset = -(timeMs / 65) % 16;
-      context.beginPath();
-      context.moveTo(centerX, centerY);
-      context.lineTo(endpoint.x, endpoint.y);
-      context.stroke();
-      context.setLineDash([]);
+  let connectionCount = 0;
+  for (const neighborIndex of neighborIndices) {
+    const neighbor = tiles[neighborIndex];
+    if (!isRoutableTile(neighbor)) {
+      continue;
     }
+    const neighborBounds = boundsByIndex[neighborIndex];
+    drawIrrigationLink(
+      context,
+      centerX,
+      centerY,
+      neighborBounds.left + neighborBounds.width / 2,
+      neighborBounds.top + neighborBounds.height / 2,
+      connected,
+      reducedMotion,
+      timeMs,
+    );
+    connectionCount += 1;
+  }
+  if (connectionCount === 0) {
+    drawIrrigationLink(
+      context,
+      centerX,
+      centerY,
+      centerX - 18,
+      centerY,
+      connected,
+      reducedMotion,
+      timeMs,
+    );
+    drawIrrigationLink(
+      context,
+      centerX,
+      centerY,
+      centerX + 18,
+      centerY,
+      connected,
+      reducedMotion,
+      timeMs,
+    );
   }
   context.fillStyle = connected ? PALETTE.waterLight : "#e0bd82";
   context.beginPath();
@@ -287,6 +355,41 @@ function drawIrrigation(context, tile, tiles, level, timeMs, reducedMotion) {
   context.font = "800 7px system-ui, sans-serif";
   context.textAlign = "center";
   context.fillText(connected ? "FLOW" : "DRY", centerX, bounds.top + bounds.height - 9);
+}
+
+function drawIrrigationLink(
+  context,
+  centerX,
+  centerY,
+  endX,
+  endY,
+  connected,
+  reducedMotion,
+  timeMs,
+) {
+  context.strokeStyle = "#1c393b";
+  context.lineWidth = 19;
+  context.beginPath();
+  context.moveTo(centerX, centerY);
+  context.lineTo(endX, endY);
+  context.stroke();
+  context.strokeStyle = connected ? PALETTE.water : "#b38a58";
+  context.lineWidth = 13;
+  context.beginPath();
+  context.moveTo(centerX, centerY);
+  context.lineTo(endX, endY);
+  context.stroke();
+  if (connected && !reducedMotion) {
+    context.strokeStyle = PALETTE.channelFlow;
+    context.lineWidth = 3;
+    context.setLineDash(FLOW_LINE_DASH);
+    context.lineDashOffset = -(timeMs / 65) % 16;
+    context.beginPath();
+    context.moveTo(centerX, centerY);
+    context.lineTo(endX, endY);
+    context.stroke();
+    context.setLineDash(SOLID_LINE_DASH);
+  }
 }
 
 function drawCrop(context, bounds, definition, growthMs, status, timeMs, reducedMotion) {
@@ -394,11 +497,11 @@ function drawCrop(context, bounds, definition, growthMs, status, timeMs, reduced
   if (status === "mature") {
     context.strokeStyle = PALETTE.gold;
     context.lineWidth = 2;
-    context.setLineDash([3, 3]);
+    context.setLineDash(GROWTH_LINE_DASH);
     context.beginPath();
     context.arc(centerX, centerY + 2, radius + 8, 0, Math.PI * 2);
     context.stroke();
-    context.setLineDash([]);
+    context.setLineDash(SOLID_LINE_DASH);
   }
 }
 
@@ -427,51 +530,92 @@ function drawDebug(context, tile, bounds) {
   context.fillText(diagnostic, bounds.left + 7, bounds.top + 42);
 }
 
-function drawPlacementPreview(context, state, preview, timeMs, reducedMotion) {
+function drawPreviewTile(
+  context,
+  state,
+  preview,
+  tileId,
+  boundsByIndex,
+  tileIndexById,
+  timeMs,
+  reducedMotion,
+) {
+  const tileIndex = tileIndexById.get(tileId);
+  const tile = tileIndex === undefined ? undefined : state.tiles[tileIndex];
+  if (tile === undefined) {
+    return;
+  }
+  const bounds = boundsByIndex[tileIndex];
+  const valid = preview.valid === true;
+  const pulse = reducedMotion ? 0 : 0.035 + Math.sin(timeMs / 500) * 0.015;
+  context.fillStyle = preview.valid === null
+    ? "rgb(245 240 215 / 12%)"
+    : valid
+      ? `rgb(169 220 121 / ${0.19 + pulse})`
+      : "rgb(231 111 99 / 24%)";
+  roundedRect(context, bounds.left + 2, bounds.top + 2, bounds.width - 6, bounds.height - 7, 8);
+  context.fill();
+
+  if (preview.cropId !== null) {
+    const definition = getCropDefinition(preview.cropId);
+    if (definition !== null) {
+      context.save();
+      context.globalAlpha = 0.62;
+      drawCrop(context, bounds, definition, 0, "planted", timeMs, reducedMotion);
+      context.restore();
+    }
+  }
+
+  context.strokeStyle = preview.valid === null
+    ? PALETTE.ink
+    : valid ? PALETTE.good : PALETTE.bad;
+  context.lineWidth = 3;
+  context.setLineDash(preview.keyboard ? KEYBOARD_PREVIEW_DASH : POINTER_PREVIEW_DASH);
+  roundedRect(context, bounds.left + 3, bounds.top + 3, bounds.width - 8, bounds.height - 9, 8);
+  context.stroke();
+  context.setLineDash(SOLID_LINE_DASH);
+}
+
+function drawPlacementPreview(
+  context,
+  state,
+  preview,
+  layout,
+  timeMs,
+  reducedMotion,
+) {
   if (preview === null) {
     return;
   }
-  const previewTileIds = preview.tileIds?.length > 0
-    ? preview.tileIds
-    : [preview.tileId];
-  for (const tileId of previewTileIds) {
-    const tile = state.tiles.find((candidate) => candidate.id === tileId);
-    if (tile === undefined) {
-      continue;
+  const previewTiles = preview.tileIds;
+  if (previewTiles === null || previewTiles === undefined || previewTiles.length === 0) {
+    drawPreviewTile(
+      context,
+      state,
+      preview,
+      preview.tileId,
+      layout.boundsByIndex,
+      layout.tileIndexById,
+      timeMs,
+      reducedMotion,
+    );
+  } else {
+    for (const tileId of previewTiles) {
+      drawPreviewTile(
+        context,
+        state,
+        preview,
+        tileId,
+        layout.boundsByIndex,
+        layout.tileIndexById,
+        timeMs,
+        reducedMotion,
+      );
     }
-    const bounds = getTileBounds(tile, state.level);
-    const valid = preview.valid === true;
-    const pulse = reducedMotion ? 0 : 0.035 + Math.sin(timeMs / 500) * 0.015;
-    context.fillStyle = preview.valid === null
-      ? "rgb(245 240 215 / 12%)"
-      : valid
-        ? `rgb(169 220 121 / ${0.19 + pulse})`
-        : "rgb(231 111 99 / 24%)";
-    roundedRect(context, bounds.left + 2, bounds.top + 2, bounds.width - 6, bounds.height - 7, 8);
-    context.fill();
-
-    if (preview.cropId !== null) {
-      const definition = getCropDefinition(preview.cropId);
-      if (definition !== null) {
-        context.save();
-        context.globalAlpha = 0.62;
-        drawCrop(context, bounds, definition, 0, "planted", timeMs, reducedMotion);
-        context.restore();
-      }
-    }
-
-    context.strokeStyle = preview.valid === null
-      ? PALETTE.ink
-      : valid ? PALETTE.good : PALETTE.bad;
-    context.lineWidth = 3;
-    context.setLineDash(preview.keyboard ? [6, 4] : [8, 3]);
-    roundedRect(context, bounds.left + 3, bounds.top + 3, bounds.width - 8, bounds.height - 9, 8);
-    context.stroke();
-    context.setLineDash([]);
   }
-  const focusTile = state.tiles.find((tile) => tile.id === preview.tileId);
-  if (focusTile !== undefined && preview.valid !== null) {
-    const bounds = getTileBounds(focusTile, state.level);
+  const focusIndex = layout.tileIndexById.get(preview.tileId);
+  if (focusIndex !== undefined && preview.valid !== null) {
+    const bounds = layout.boundsByIndex[focusIndex];
     context.fillStyle = preview.valid ? PALETTE.good : PALETTE.bad;
     context.font = "900 12px system-ui, sans-serif";
     context.textAlign = "right";
@@ -479,7 +623,7 @@ function drawPlacementPreview(context, state, preview, timeMs, reducedMotion) {
   }
 }
 
-function drawHazardTelegraph(context, state, timeMs, reducedMotion) {
+function drawHazardTelegraph(context, state, layout, timeMs, reducedMotion) {
   const geometryShift = state.level.geometryShift;
   if (geometryShift === null || state.phase !== GAME_PHASE.PLAYING) {
     return;
@@ -492,20 +636,21 @@ function drawHazardTelegraph(context, state, timeMs, reducedMotion) {
     (state.geometry.phaseIndex + 1) % geometryShift.phases.length
   ];
   for (const [row, column] of nextPhase.cells) {
-    const tile = state.tiles.find((candidate) => candidate.row === row && candidate.column === column);
-    if (!tile) {
+    const index = row * state.level.columns + column;
+    const tile = state.tiles[index];
+    if (tile === undefined) {
       continue;
     }
-    const bounds = getTileBounds(tile, state.level);
+    const bounds = layout.boundsByIndex[index];
     context.fillStyle = "rgb(255 190 82 / 18%)";
     roundedRect(context, bounds.left + 2, bounds.top + 2, bounds.width - 6, bounds.height - 7, 8);
     context.fill();
     context.strokeStyle = PALETTE.gold;
     context.lineWidth = 3;
-    context.setLineDash(reducedMotion ? [] : [7, 4]);
+    context.setLineDash(reducedMotion ? SOLID_LINE_DASH : HAZARD_LINE_DASH);
     roundedRect(context, bounds.left + 4, bounds.top + 4, bounds.width - 10, bounds.height - 11, 7);
     context.stroke();
-    context.setLineDash([]);
+    context.setLineDash(SOLID_LINE_DASH);
     context.fillStyle = "#513a17";
     roundedRect(context, bounds.left + 9, bounds.top + bounds.height - 20, bounds.width - 20, 12, 4);
     context.fill();
@@ -516,7 +661,7 @@ function drawHazardTelegraph(context, state, timeMs, reducedMotion) {
   }
 }
 
-function drawHarvestEffect(context, state, effect, timeMs, reducedMotion) {
+function drawHarvestEffect(context, state, effect, layout, timeMs, reducedMotion) {
   if (effect === null) {
     return;
   }
@@ -524,11 +669,11 @@ function drawHarvestEffect(context, state, effect, timeMs, reducedMotion) {
   if (age < 0 || age > 850) {
     return;
   }
-  const tile = state.tiles.find((candidate) => candidate.id === effect.tileId);
-  if (!tile) {
+  const tileIndex = layout.tileIndexById.get(effect.tileId);
+  if (tileIndex === undefined) {
     return;
   }
-  const bounds = getTileBounds(tile, state.level);
+  const bounds = layout.boundsByIndex[tileIndex];
   const progress = age / 850;
   const centerX = bounds.left + bounds.width / 2;
   const centerY = bounds.top + bounds.height / 2;
@@ -564,6 +709,7 @@ export function renderGame(
   reducedMotion = false,
   harvestEffect = null,
 ) {
+  const layout = getLevelRenderLayout(state.level);
   const motionTime = reducedMotion ? 0 : timeMs;
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, viewport.backingWidth, viewport.backingHeight);
@@ -580,7 +726,7 @@ export function renderGame(
   context.fillStyle = PALETTE.field;
   context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-  const board = getBoardBounds(state.level);
+  const board = layout.board;
   roundedRect(context, board.left - 13, board.top - 13, board.width + 26, board.height + 26, 20);
   context.fillStyle = "#273b2c";
   context.fill();
@@ -593,15 +739,28 @@ export function renderGame(
   context.stroke();
 
   for (const tile of state.tiles) {
-    drawTerrain(context, tile, getTileBounds(tile, state.level), motionTime, reducedMotion);
+    const index = tile.row * state.level.columns + tile.column;
+    drawTerrain(context, tile, layout.boundsByIndex[index], motionTime, reducedMotion);
   }
   for (const tile of state.tiles) {
     if (tile.terrain === TERRAIN.IRRIGATION_CHANNEL) {
-      drawIrrigation(context, tile, state.tiles, state.level, motionTime, reducedMotion);
+      const index = tile.row * state.level.columns + tile.column;
+      drawIrrigation(
+        context,
+        tile,
+        state.tiles,
+        state.level,
+        layout.boundsByIndex[index],
+        layout.neighborsByIndex[index],
+        layout.boundsByIndex,
+        motionTime,
+        reducedMotion,
+      );
     }
   }
   for (const tile of state.tiles) {
-    const bounds = getTileBounds(tile, state.level);
+    const index = tile.row * state.level.columns + tile.column;
+    const bounds = layout.boundsByIndex[index];
     if (tile.crop !== null) {
       const definition = getCropDefinition(tile.crop.type);
       if (definition === null) {
@@ -618,9 +777,9 @@ export function renderGame(
     }
   }
 
-  drawPlacementPreview(context, state, placementPreview, motionTime, reducedMotion);
-  drawHazardTelegraph(context, state, motionTime, reducedMotion);
-  drawHarvestEffect(context, state, harvestEffect, timeMs, reducedMotion);
+  drawPlacementPreview(context, state, placementPreview, layout, motionTime, reducedMotion);
+  drawHazardTelegraph(context, state, layout, motionTime, reducedMotion);
+  drawHarvestEffect(context, state, harvestEffect, layout, timeMs, reducedMotion);
 
   if (state.phase !== GAME_PHASE.PLAYING) {
     context.fillStyle = "rgb(10 18 12 / 54%)";

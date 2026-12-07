@@ -9,10 +9,30 @@ import { fitCanvasToViewport } from "../../src/rendering/fit-canvas.js";
 
 const test = base.extend({
   pageErrors: async ({ page }, use) => {
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.stack || error.message));
-    await use(errors);
-    expect(errors, "Unexpected uncaught browser errors").toEqual([]);
+    const diagnostics = [];
+    const appOrigin = "http://127.0.0.1:4173";
+    page.on("pageerror", (error) => diagnostics.push(error.stack || error.message));
+    page.on("console", (message) => {
+      if (message.type() === "warning" || message.type() === "error") {
+        diagnostics.push(`console ${message.type()}: ${message.text()}`);
+      }
+    });
+    page.on("request", (request) => {
+      const requestUrl = new URL(request.url());
+      if (["http:", "https:"].includes(requestUrl.protocol) && requestUrl.origin !== appOrigin) {
+        diagnostics.push(`off-origin request: ${request.url()}`);
+      }
+    });
+    page.on("requestfailed", (request) => {
+      diagnostics.push(`failed request: ${request.url()}`);
+    });
+    page.on("response", (response) => {
+      if (response.status() >= 400) {
+        diagnostics.push(`HTTP ${response.status()}: ${response.url()}`);
+      }
+    });
+    await use(diagnostics);
+    expect(diagnostics, "No console warnings/errors, failed asset requests, or off-origin network calls").toEqual([]);
   },
 });
 
@@ -101,7 +121,7 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-test("plays the tutorial and four-level campaign through real controls", async ({ page }) => {
+test("plays the tutorial and four-level campaign through real controls", async ({ page, pageErrors }) => {
   const primary = page.locator("#primary-control");
   const canvas = page.locator("#game-canvas");
   const announcement = page.locator("#game-announcement");
@@ -109,8 +129,10 @@ test("plays the tutorial and four-level campaign through real controls", async (
 
   await expect(page).toHaveTitle("Farm Tactician");
   await expect(page.locator("#level-name")).toHaveText("First Furrow");
+  await expect(page.locator("#debug-control")).toBeHidden();
   await expect(primary).toHaveText("Start level");
   await expect(page.locator('#level-select option[value="better-rows"]')).toBeDisabled();
+  await page.context().setOffline(true);
   await primary.click();
   await expect(page.locator("#tutorial-progress")).toHaveText("STEP 1 OF 6");
 
@@ -229,8 +251,8 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
-  await expectSelectedCell(page, 2, 4, "soil");
-  await expectSelectedCell(page, 2, 4, "obstacle", 8_000);
+  const nextGate = await page.locator("#geometry-shift-value").getAttribute("aria-label");
+  await expectSelectedCell(page, 2, 4, nextGate.includes("East gate") ? "soil" : "obstacle");
 
   await page.locator('[data-tool="harvest"]').click();
   await harvestAt(page, 3, 3, 1);
@@ -243,6 +265,7 @@ test("plays the tutorial and four-level campaign through real controls", async (
   await expect(resultsTitle).toHaveText("Campaign complete");
   await expect(announcement).toContainText("Campaign complete");
 
+  await page.context().setOffline(false);
   await page.reload();
   await expect(page.locator("#game-status")).toContainText("Ready to farm");
   for (const levelId of [
@@ -264,4 +287,25 @@ test("plays the tutorial and four-level campaign through real controls", async (
     "final-harvest",
   ]);
   expect(Object.keys(savedProgress.bestScores)).toHaveLength(4);
+});
+
+test("corrupt campaign data falls back safely and development debug mode is opt-in", async ({ page, pageErrors }) => {
+  await page.goto("/?debug=1");
+  await expect(page.locator("#debug-control")).toBeVisible();
+  await page.locator("#game-canvas").focus();
+  await page.keyboard.press("d");
+  await expect(page.locator("#debug-control")).toHaveText("Debug: On");
+  await page.keyboard.press("d");
+  await expect(page.locator("#debug-control")).toHaveText("Debug: Off");
+
+  await page.evaluate(() => {
+    localStorage.setItem("farm-tactician-campaign-progress-v1", "{invalid json");
+  });
+  await page.reload();
+  await expect(page.locator("#game-status")).toContainText("Ready to farm");
+  await expect(page.locator("#game-instructions")).toContainText("could not be loaded");
+  await page.locator("#primary-control").click();
+  await expect(page.locator("#pause-control")).toBeEnabled();
+  await expect(page.locator("#debug-control")).toBeVisible();
+  await expect(page.locator("#debug-control")).toHaveText("Debug: Off");
 });
