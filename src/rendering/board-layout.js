@@ -16,6 +16,17 @@ export function getBoardBounds(level) {
 }
 
 export function getTileBounds(tile, level) {
+  if (
+    !Number.isInteger(tile.row)
+    || !Number.isInteger(tile.column)
+    || tile.row < 0
+    || tile.row >= level.rows
+    || tile.column < 0
+    || tile.column >= level.columns
+  ) {
+    return null;
+  }
+
   const board = getBoardBounds(level);
   return {
     left: board.left + tile.column * (TILE_SIZE + TILE_GAP),
@@ -25,15 +36,53 @@ export function getTileBounds(tile, level) {
   };
 }
 
-export function findTileAtPoint(x, y, level, tiles) {
-  const tile = tiles.find((candidate) => {
-    const bounds = getTileBounds(candidate, level);
-    return (
-      x >= bounds.left
-      && x <= bounds.left + bounds.width
-      && y >= bounds.top
-      && y <= bounds.top + bounds.height
-    );
-  });
-  return tile?.id ?? null;
+export function gridToCanvas(row, column, level) {
+  if (
+    !Number.isInteger(row)
+    || !Number.isInteger(column)
+    || row < 0
+    || row >= level.rows
+    || column < 0
+    || column >= level.columns
+  ) {
+    return null;
+  }
+
+  const bounds = getTileBounds({ row, column }, level);
+  return {
+    x: bounds.left + bounds.width / 2,
+    y: bounds.top + bounds.height / 2,
+  };
 }
+
+export function canvasToGrid(x, y, level) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    return null;
+  }
+
+  const board = getBoardBounds(level);
+  const relativeX = x - board.left;
+  const relativeY = y - board.top;
+  if (
+    relativeX < 0
+    || relativeY < 0
+    || relativeX >= board.width
+    || relativeY >= board.height
+  ) {
+    return null;
+  }
+
+  const column = Math.floor(relativeX / (TILE_SIZE + TILE_GAP));
+  const row = Math.floor(relativeY / (TILE_SIZE + TILE_GAP));
+  if (
+    column >= level.columns
+    || row >= level.rows
+    || relativeX % (TILE_SIZE + TILE_GAP) >= TILE_SIZE
+    || relativeY % (TILE_SIZE + TILE_GAP) >= TILE_SIZE
+  ) {
+    return null;
+  }
+
+  return { row, column };
+}
+

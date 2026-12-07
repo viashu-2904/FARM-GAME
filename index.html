@@ -24,7 +24,7 @@
           width="960"
           height="540"
           role="img"
-          aria-label="A preview field of empty farm plots"
+          aria-label="Farm board showing terrain, crops, and irrigation channels"
         >
           Canvas is not supported by this browser.
         </canvas>
@@ -35,20 +35,21 @@
           <p id="game-status" role="status" aria-live="polite">
             First Furrow: plant, irrigate, and harvest to reach 20 points.
           </p>
-          <p id="game-instructions" class="game-instructions">
-            Plant a crop, irrigate it, then harvest when it ripens.
+          <p id="game-instructions" class="game-instructions" role="status" aria-live="polite">
+            Plant crops on soil, route channels from the water source, then harvest ripe crops.
           </p>
         </div>
         <div class="game-controls">
           <div class="tool-controls" role="group" aria-label="Plot actions">
             <button type="button" data-tool="plant" aria-pressed="true" disabled>1 · Plant</button>
-            <button type="button" data-tool="irrigate" aria-pressed="false" disabled>2 · Irrigate</button>
+            <button type="button" data-tool="irrigate" aria-pressed="false" disabled>2 · Channel</button>
             <button type="button" data-tool="harvest" aria-pressed="false" disabled>3 · Harvest</button>
           </div>
           <div class="system-controls">
             <button id="primary-control" type="button">Start level</button>
             <button id="pause-control" type="button" disabled>Pause</button>
             <button id="restart-control" type="button" hidden>Restart</button>
+            <button id="debug-control" type="button" aria-pressed="false">Debug: Off</button>
           </div>
         </div>
       </footer>

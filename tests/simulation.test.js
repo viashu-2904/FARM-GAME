@@ -17,22 +17,21 @@ function runFixedSteps(state, durationMs) {
 
 test("fixed simulation steps advance timer, crop growth, and hazards deterministically", () => {
   let state = startLevel();
-  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-0-0" });
-  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-0-0" });
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = runFixedSteps(state, 10000);
 
   assert.equal(state.timer.elapsedMs, 10000);
   assert.equal(state.timer.remainingMs, state.level.durationMs - 10000);
   assert.equal(state.hazards.count, 1);
   assert.equal(state.hazards.elapsedMs, 0);
-  assert.equal(state.tiles[0].crop.growthMs, state.tiles[0].crop.requiredGrowthMs);
-  assert.ok(Math.abs(state.water.available - 16) < 1e-8);
+  const crop = state.tiles.find((tile) => tile.id === "tile-2-1").crop;
+  assert.equal(crop.growthMs, crop.requiredGrowthMs);
+  assert.ok(Math.abs(state.water.available - 18) < 1e-8);
 });
 
 test("pausing freezes timer and crop growth; timeout produces a terminal outcome", () => {
   let state = startLevel();
-  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-0-0" });
-  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-0-0" });
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = runFixedSteps(state, 500);
 
   const paused = transitionGameState(state, { type: "PAUSE" });

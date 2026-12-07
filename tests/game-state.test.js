@@ -20,8 +20,8 @@ test("central transitions reject illegal phase changes and advance all campaign 
 
 test("restart clears run state and creates a fresh playing level", () => {
   let state = transitionGameState(createInitialGameState(), { type: "START" });
-  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-0-0" });
-  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-0-0" });
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
+  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-2-2" });
   state = advanceSimulation(state, 500);
 
   const restarted = transitionGameState(state, { type: "RESTART" });
@@ -32,20 +32,21 @@ test("restart clears run state and creates a fresh playing level", () => {
   assert.equal(restarted.timer.remainingMs, restarted.level.durationMs);
   assert.equal(restarted.water.available, restarted.level.startingWater);
   assert.equal(restarted.hazards.count, 0);
-  assert.ok(restarted.tiles.every((tile) => tile.crop === null && !tile.irrigation.connected));
+  assert.deepEqual(restarted.tiles, createInitialGameState().tiles);
+  assert.ok(restarted.tiles.every((tile) => tile.crop === null));
 });
 
 test("player actions are ignored while paused and after a level outcome", () => {
   const playing = transitionGameState(createInitialGameState(), { type: "START" });
   const paused = transitionGameState(playing, { type: "PAUSE" });
   assert.strictEqual(
-    applyPlayerAction(paused, { type: "PLANT", tileId: "tile-0-0" }),
+    applyPlayerAction(paused, { type: "PLANT", tileId: "tile-2-1" }),
     paused,
   );
 
   const won = transitionGameState(playing, { type: "WIN" });
   assert.strictEqual(
-    applyPlayerAction(won, { type: "PLANT", tileId: "tile-0-0" }),
+    applyPlayerAction(won, { type: "PLANT", tileId: "tile-2-1" }),
     won,
   );
 });

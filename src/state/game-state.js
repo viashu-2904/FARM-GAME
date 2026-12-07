@@ -1,25 +1,44 @@
 import { CAMPAIGN_LEVELS } from "../levels/campaign.js";
+import { recomputeIrrigationConnections } from "../simulation/placement.js";
 
 /**
  * @typedef {"MENU" | "PLAYING" | "PAUSED" | "LEVEL_WON" | "LEVEL_LOST" | "CAMPAIGN_COMPLETE"} GamePhase
- * @typedef {"soil" | "pond"} TerrainType
+ * @typedef {"soil" | "fertile-soil" | "dry" | "water-source" | "irrigation-channel" | "boundary" | "obstacle"} TerrainType
  * @typedef {{ type: string, growthMs: number, requiredGrowthMs: number, scoreValue: number }} Crop
  * @typedef {{ connected: boolean, waterPerSecond: number }} Irrigation
- * @typedef {{ id: string, row: number, column: number, terrain: TerrainType, crop: Crop | null, irrigation: Irrigation }} Tile
+ * @typedef {{ id: string, row: number, column: number, terrain: TerrainType, crop: Crop | null, irrigation: Irrigation | null }} Tile
  * @typedef {{ available: number, capacity: number }} WaterState
  * @typedef {{ elapsedMs: number, remainingMs: number }} TimerState
  * @typedef {{ elapsedMs: number, count: number }} HazardState
+ * @typedef {{ message: string, remainingMs: number }} GameFeedback
  * @typedef {{ kind: "won" | "lost" | "campaign-complete", reason: string | null, score: number }} Outcome
+ * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "FEEDBACK"} GameStateEventType
+ * @typedef {{ type: GameStateEventType, reason?: string, message?: string }} GameStateEvent
  * @typedef {object} GameState
  * @property {GamePhase} phase
  * @property {number} levelIndex
- * @property {import("../levels/campaign.js").LevelConfig} level
+ * @property {{
+ *   id: string,
+ *   name: string,
+ *   description: string,
+ *   rows: number,
+ *   columns: number,
+ *   terrainMap: TerrainType[][],
+ *   durationMs: number,
+ *   targetScore: number,
+ *   startingWater: number,
+ *   waterCapacity: number,
+ *   irrigation: { setupCost: number, waterPerSecond: number },
+ *   crop: { type: string, growthMs: number, scoreValue: number },
+ *   hazard: { intervalMs: number, waterLoss: number }
+ * }} level
  * @property {Tile[]} tiles
  * @property {WaterState} water
  * @property {TimerState} timer
  * @property {HazardState} hazards
  * @property {number} score
  * @property {Outcome | null} outcome
+ * @property {GameFeedback | null} feedback
  */
 
 export const GAME_PHASE = Object.freeze({
@@ -40,25 +59,26 @@ function createLevelState(levelIndex, phase) {
   const tiles = [];
   for (let row = 0; row < level.rows; row += 1) {
     for (let column = 0; column < level.columns; column += 1) {
+      const terrain = level.terrainMap[row][column];
       tiles.push({
         id: `tile-${row}-${column}`,
         row,
         column,
-        terrain: "soil",
+        terrain,
         crop: null,
-        irrigation: {
-          connected: false,
-          waterPerSecond: level.irrigation.waterPerSecond,
-        },
+        irrigation: terrain === "irrigation-channel"
+          ? { connected: false, waterPerSecond: level.irrigation.waterPerSecond }
+          : null,
       });
     }
   }
 
+  const connectedTiles = recomputeIrrigationConnections(tiles);
   return {
     phase,
     levelIndex,
     level,
-    tiles,
+    tiles: connectedTiles,
     water: {
       available: level.startingWater,
       capacity: level.waterCapacity,
@@ -73,6 +93,7 @@ function createLevelState(levelIndex, phase) {
     },
     score: 0,
     outcome: null,
+    feedback: null,
   };
 }
 
@@ -84,7 +105,7 @@ export function createInitialGameState() {
  * All phase changes go through this reducer. Illegal transitions preserve the
  * original state object so callers cannot accidentally skip a phase.
  * @param {GameState} state
- * @param {{ type: string, reason?: string }} event
+ * @param {GameStateEvent} event
  * @returns {GameState}
  */
 export function transitionGameState(state, event) {
@@ -135,6 +156,13 @@ export function transitionGameState(state, event) {
         : state;
     case "RESTART":
       return createLevelState(state.phase === GAME_PHASE.CAMPAIGN_COMPLETE ? 0 : state.levelIndex, GAME_PHASE.PLAYING);
+    case "FEEDBACK":
+      return state.phase === GAME_PHASE.PLAYING
+        ? {
+          ...state,
+          feedback: { message: event.message || "Invalid placement.", remainingMs: 2000 },
+        }
+        : state;
     default:
       throw new TypeError(`Unknown game-state event: ${event.type}`);
   }

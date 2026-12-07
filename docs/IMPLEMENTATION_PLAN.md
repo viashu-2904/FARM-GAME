@@ -12,7 +12,8 @@ there is no bundler, so a build step is not required.
 ## Running and testing the shell
 
 Install Node.js, then run `npm run dev` from the project root and open
-`http://127.0.0.1:4173`. Run the Canvas viewport unit tests with `npm test`.
+`http://127.0.0.1:4173`. Run the Canvas viewport, coordinate conversion,
+placement, state-transition, and simulation unit tests with `npm test`.
 The Canvas uses a logical resolution of 960×540 and scales uniformly into the
 available stage; its backing bitmap follows the display size and device pixel
 ratio for crisp rendering.
@@ -27,11 +28,12 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `game.js` | Browser entry point, fixed-step loop, and module composition |
 | `src/state/game-state.js` | Documented state, tile/crop/resource types, and centralized phase transitions |
 | `src/simulation/rules.js` | Player action rules and deterministic timer, growth, water, and hazard updates |
+| `src/simulation/placement.js` | Placement eligibility, orthogonal irrigation routing, and crop connectivity |
 | `src/levels/campaign.js` | Four provisional level configurations and objectives |
-| `src/rendering/board-layout.js` | Logical board geometry shared by drawing and pointer mapping |
+| `src/rendering/board-layout.js` | Logical grid geometry, bounds, and grid/canvas coordinate conversion |
 | `src/rendering/canvas-renderer.js` | Read-only Canvas rendering from current game state |
 | `src/rendering/fit-canvas.js` | Uniform viewport fit calculation |
-| `src/input/controls.js` | Pointer-to-tile mapping and tool action creation |
+| `src/input/controls.js` | Screen/grid conversion, pointer-to-tile mapping, and tool action creation |
 | `src/ui/hud.js` | Status text, tool states, and phase-dependent controls |
 | `src/audio/audio.js` | Future boundary for sound effects/music |
 | `src/persistence/save-store.js` | Future boundary for versioned progress/settings |
@@ -40,6 +42,14 @@ Simulation is independent of Canvas, DOM, input, and browser storage. The
 50ms fixed step is fed by a bounded animation-frame accumulator. Only the
 `PLAYING` phase advances simulation; pause and terminal phases reject gameplay
 actions. The Canvas renderer receives state but never changes it.
+
+The board data supports soil, fertile soil, dry ground, water sources,
+irrigation channels, boundaries, and obstacles. Crop and channel placement use
+shared occupancy checks. Channels connect only through orthogonal channel/source
+neighbors; source, dry, boundary, obstacle, and occupied cells cannot hold a
+crop or channel.
+Press **D** or use the debug toggle to inspect cell coordinates, placement
+eligibility, occupancy, and channel connectivity.
 
 ## Four-level campaign mapping
 
@@ -93,6 +103,8 @@ campaign pair.
 - [x] Define documented state, level, tile, crop, irrigation, water, timer, score, and outcome data.
 - [x] Centralize phase transitions and separate fixed-step simulation from rendering.
 - [x] Freeze gameplay while paused; block actions after pause/outcomes and reset cleanly.
+- [x] Model terrain, validate crop/channel placement, and block routes at obstacles.
+- [x] Share grid/screen conversions and enable tile placement diagnostics.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.

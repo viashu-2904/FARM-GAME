@@ -1,4 +1,16 @@
 import { GAME_PHASE, transitionGameState } from "../state/game-state.js";
+import { TERRAIN } from "../levels/campaign.js";
+import {
+  canPlaceIrrigationChannel,
+  canPlantOnTile,
+  isCropConnectedToWater,
+  recomputeIrrigationConnections,
+} from "./placement.js";
+
+/**
+ * @typedef {"PLANT" | "IRRIGATE" | "HARVEST"} PlayerActionType
+ * @typedef {{ type: PlayerActionType, tileId: string }} PlayerAction
+ */
 
 const TILE_ACTIONS = new Set(["PLANT", "IRRIGATE", "HARVEST"]);
 
@@ -6,7 +18,7 @@ const TILE_ACTIONS = new Set(["PLANT", "IRRIGATE", "HARVEST"]);
  * Apply one player command. Commands outside PLAYING, on invalid tiles, or
  * against unmet tile requirements are ignored without changing the state.
  * @param {import("../state/game-state.js").GameState} state
- * @param {{ type: string, tileId: string }} action
+ * @param {PlayerAction} action
  */
 export function applyPlayerAction(state, action) {
   if (state.phase !== GAME_PHASE.PLAYING || !TILE_ACTIONS.has(action.type)) {
@@ -15,13 +27,29 @@ export function applyPlayerAction(state, action) {
 
   const tileIndex = state.tiles.findIndex((tile) => tile.id === action.tileId);
   if (tileIndex === -1) {
-    return state;
+    return transitionGameState(state, {
+      type: "FEEDBACK",
+      message: "That point is outside the farm grid.",
+    });
   }
 
   const tile = state.tiles[tileIndex];
-  const tiles = state.tiles.slice();
 
-  if (action.type === "PLANT" && tile.terrain === "soil" && tile.crop === null) {
+  if (action.type === "PLANT") {
+    if (tile.crop !== null || tile.irrigation !== null) {
+      return transitionGameState(state, {
+        type: "FEEDBACK",
+        message: "That tile is occupied by a crop or irrigation channel.",
+      });
+    }
+    if (!canPlantOnTile(tile)) {
+      return transitionGameState(state, {
+        type: "FEEDBACK",
+        message: `Crops cannot be planted on ${tile.terrain} terrain.`,
+      });
+    }
+
+    const tiles = state.tiles.slice();
     tiles[tileIndex] = {
       ...tile,
       crop: {
@@ -31,37 +59,74 @@ export function applyPlayerAction(state, action) {
         scoreValue: state.level.crop.scoreValue,
       },
     };
-    return { ...state, tiles };
+    return { ...state, tiles, feedback: null };
   }
 
-  if (
-    action.type === "IRRIGATE"
-    && tile.crop !== null
-    && !tile.irrigation.connected
-    && state.water.available >= state.level.irrigation.setupCost
-  ) {
+  if (action.type === "IRRIGATE") {
+    if (tile.crop !== null || tile.irrigation !== null) {
+      return transitionGameState(state, {
+        type: "FEEDBACK",
+        message: "Irrigation channels need an empty tile.",
+      });
+    }
+    if (!canPlaceIrrigationChannel(tile)) {
+      return transitionGameState(state, {
+        type: "FEEDBACK",
+        message: `Channels cannot be placed on ${tile.terrain} terrain.`,
+      });
+    }
+    if (state.water.available < state.level.irrigation.setupCost) {
+      return transitionGameState(state, {
+        type: "FEEDBACK",
+        message: "Not enough water to build an irrigation channel.",
+      });
+    }
+
+    const tiles = state.tiles.slice();
     tiles[tileIndex] = {
       ...tile,
-      irrigation: { ...tile.irrigation, connected: true },
+      terrain: TERRAIN.IRRIGATION_CHANNEL,
+      irrigation: {
+        connected: false,
+        waterPerSecond: state.level.irrigation.waterPerSecond,
+      },
     };
+    const connectedTiles = recomputeIrrigationConnections(tiles);
+    const placedChannel = connectedTiles[tileIndex];
     return {
       ...state,
-      tiles,
+      tiles: connectedTiles,
       water: {
         ...state.water,
         available: state.water.available - state.level.irrigation.setupCost,
       },
+      feedback: {
+        message: placedChannel.irrigation.connected
+          ? "Channel placed and connected to the water source."
+          : "Channel placed. Extend it to a water source to irrigate crops.",
+        remainingMs: 2000,
+      },
     };
   }
 
-  if (
-    action.type === "HARVEST"
-    && tile.crop !== null
-    && tile.crop.growthMs >= tile.crop.requiredGrowthMs
-  ) {
+  if (tile.crop === null) {
+    return transitionGameState(state, {
+      type: "FEEDBACK",
+      message: "There is no crop on that tile to harvest.",
+    });
+  }
+  if (tile.crop.growthMs < tile.crop.requiredGrowthMs) {
+    return transitionGameState(state, {
+      type: "FEEDBACK",
+      message: "That crop is not ripe yet.",
+    });
+  }
+
+  if (action.type === "HARVEST") {
+    const tiles = state.tiles.slice();
     const score = state.score + tile.crop.scoreValue;
-    tiles[tileIndex] = { ...tile, crop: null, irrigation: { ...tile.irrigation, connected: false } };
-    const nextState = { ...state, tiles, score };
+    tiles[tileIndex] = { ...tile, crop: null };
+    const nextState = { ...state, tiles, score, feedback: null };
     return score >= state.level.targetScore
       ? transitionGameState(nextState, { type: "WIN" })
       : nextState;
@@ -90,7 +155,7 @@ export function advanceSimulation(state, deltaMs) {
   const elapsedMs = Math.min(deltaMs, state.timer.remainingMs);
   const irrigationUse = state.tiles.reduce(
     (total, tile) => total + (
-      tile.crop !== null && tile.irrigation.connected
+      tile.irrigation !== null && tile.irrigation.connected
         ? tile.irrigation.waterPerSecond * elapsedMs / 1000
         : 0
     ),
@@ -106,8 +171,8 @@ export function advanceSimulation(state, deltaMs) {
   const tiles = state.tiles.map((tile) => {
     if (
       tile.crop === null
-      || !tile.irrigation.connected
-      || (state.water.available <= 0 && waterAvailable <= 0)
+      || !isCropConnectedToWater(tile, state.tiles)
+      || waterAvailable <= 0
     ) {
       return tile;
     }
@@ -120,6 +185,9 @@ export function advanceSimulation(state, deltaMs) {
     };
   });
   const remainingMs = state.timer.remainingMs - elapsedMs;
+  const feedbackRemainingMs = state.feedback === null
+    ? 0
+    : state.feedback.remainingMs - elapsedMs;
   const nextState = {
     ...state,
     tiles,
@@ -132,6 +200,9 @@ export function advanceSimulation(state, deltaMs) {
       elapsedMs: hazardElapsedMs - hazardsThisStep * state.level.hazard.intervalMs,
       count: state.hazards.count + hazardsThisStep,
     },
+    feedback: feedbackRemainingMs > 0
+      ? { ...state.feedback, remainingMs: feedbackRemainingMs }
+      : null,
   };
 
   return remainingMs <= 0

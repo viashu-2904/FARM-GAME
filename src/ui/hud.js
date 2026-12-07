@@ -3,11 +3,11 @@ import { CAMPAIGN_LEVELS } from "../levels/campaign.js";
 
 const TOOL_LABELS = Object.freeze({
   plant: "Plant",
-  irrigate: "Irrigate",
+  irrigate: "Irrigation channel",
   harvest: "Harvest",
 });
 
-export function updateHud(state, selectedTool, elements) {
+export function updateHud(state, selectedTool, elements, debugOverlay) {
   const seconds = Math.ceil(state.timer.remainingMs / 1000);
   const statusByPhase = {
     [GAME_PHASE.MENU]: `${state.level.name}: plant, irrigate, and harvest to reach ${state.level.targetScore} points.`,
@@ -19,9 +19,11 @@ export function updateHud(state, selectedTool, elements) {
   };
 
   elements.status.textContent = statusByPhase[state.phase];
-  elements.instructions.textContent = state.phase === GAME_PHASE.PLAYING
-    ? `Selected: ${TOOL_LABELS[selectedTool]}. Click plots to use it; press P to pause.`
-    : "Plant a crop, irrigate it, then harvest when it ripens.";
+  elements.instructions.textContent = state.feedback?.message || (
+    state.phase === GAME_PHASE.PLAYING
+      ? `Selected: ${TOOL_LABELS[selectedTool]}. Click a tile; P pauses, D toggles debug.`
+      : "Plant crops on soil, route channels from the water source, then harvest ripe crops."
+  );
 
   elements.primary.hidden = state.phase === GAME_PHASE.PLAYING;
   elements.primary.textContent = ({
@@ -34,6 +36,8 @@ export function updateHud(state, selectedTool, elements) {
   elements.pause.disabled = ![GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase);
   elements.pause.textContent = state.phase === GAME_PHASE.PAUSED ? "Resume" : "Pause";
   elements.restart.hidden = state.phase === GAME_PHASE.MENU;
+  elements.debug.textContent = `Debug: ${debugOverlay ? "On" : "Off"}`;
+  elements.debug.setAttribute("aria-pressed", String(debugOverlay));
 
   for (const button of elements.tools) {
     button.disabled = state.phase !== GAME_PHASE.PLAYING;

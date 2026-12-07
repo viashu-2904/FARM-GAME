@@ -17,6 +17,7 @@ const elements = {
   primary: document.querySelector("#primary-control"),
   pause: document.querySelector("#pause-control"),
   restart: document.querySelector("#restart-control"),
+  debug: document.querySelector("#debug-control"),
   tools: [...document.querySelectorAll("[data-tool]")],
 };
 
@@ -37,6 +38,7 @@ let animationFrameId = 0;
 let lastTimestamp = null;
 let accumulator = 0;
 let lastHudSignature = "";
+let debugOverlay = false;
 
 function refreshHud() {
   const signature = [
@@ -45,14 +47,16 @@ function refreshHud() {
     state.score,
     Math.ceil(state.timer.remainingMs / 1000),
     state.water.available.toFixed(1),
+    state.feedback?.message || "",
     selectedTool,
+    debugOverlay,
   ].join("|");
   if (signature === lastHudSignature) {
     return;
   }
 
   lastHudSignature = signature;
-  updateHud(state, selectedTool, elements);
+  updateHud(state, selectedTool, elements, debugOverlay);
 }
 
 function setGameState(nextState) {
@@ -108,7 +112,7 @@ function frame(timestamp) {
   }
 
   if (viewport) {
-    renderGame(context, state, viewport);
+    renderGame(context, state, viewport, debugOverlay);
   }
   animationFrameId = window.requestAnimationFrame(frame);
 }
@@ -139,6 +143,14 @@ function handlePointerDown(event) {
     state.level,
     state.tiles,
   );
+  if (tileId === null) {
+    setGameState(transitionGameState(state, {
+      type: "FEEDBACK",
+      message: "That point is outside the farm grid.",
+    }));
+    return;
+  }
+
   const action = createTileAction(selectedTool, tileId);
   if (action) {
     setGameState(applyPlayerAction(state, action));
@@ -151,6 +163,13 @@ function handleKeyDown(event) {
   }
 
   const key = event.key.toLowerCase();
+  if (key === "d") {
+    event.preventDefault();
+    debugOverlay = !debugOverlay;
+    refreshHud();
+    return;
+  }
+
   if (key === "p" && [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase)) {
     event.preventDefault();
     setGameState(transitionGameState(state, {
@@ -182,6 +201,10 @@ elements.pause.addEventListener("click", () => {
 }, { signal: eventController.signal });
 elements.restart.addEventListener("click", () => {
   setGameState(transitionGameState(state, { type: "RESTART" }));
+}, { signal: eventController.signal });
+elements.debug.addEventListener("click", () => {
+  debugOverlay = !debugOverlay;
+  refreshHud();
 }, { signal: eventController.signal });
 for (const button of elements.tools) {
   button.addEventListener("click", () => {
