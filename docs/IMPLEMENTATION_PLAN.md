@@ -2,25 +2,31 @@
 
 ## Repository baseline
 
-The starting workspace has only three empty files: `index.html`, `game.js`, and
-`style.css`. There is no package manifest, framework, build/test script, asset,
-or existing game logic. The app uses vanilla HTML, CSS, and JavaScript with no
-framework or runtime dependencies. `index.html` loads `game.js` as a browser ES
-module. A small Node-based static server supports the documented npm command;
-there is no bundler, so a build step is not required.
+At project start, the workspace had three empty files: `index.html`, `game.js`,
+and `style.css`, with no package manifest, framework, assets, or game logic.
+The shipped app uses vanilla HTML, CSS, and JavaScript with no framework or
+runtime dependencies. `index.html` loads `game.js` as a browser ES module. A
+small Node-based static server supports `npm run dev`; there is no bundler or
+build script, so the browser runs the source modules directly.
 
 ## Running and testing the shell
 
-Install Node.js, then run `npm run dev` from the project root and open
-`http://127.0.0.1:4173`. Run the Canvas viewport, coordinate conversion, crop-data, placement,
-state-transition, and simulation unit tests with `npm test`.
+Install Node.js 20+ and npm, then run `npm install` and `npm run dev` from the
+project root and open `http://127.0.0.1:4173`. Run the Canvas viewport,
+coordinate conversion, crop-data, placement, state-transition, runtime, and
+simulation unit tests with `npm test`.
 Tests use Node's built-in `node:test` runner, require no browser, and cover
 water spending/refunds, crop growth and harvest eligibility, collisions,
 irrigation connectivity, geometry shifts, timer/outcome boundaries, scoring,
 campaign unlocks, and full restart resets.
 The Canvas uses a logical resolution of 960×540 and scales uniformly into the
 available stage; its backing bitmap follows the display size and device pixel
-ratio for crisp rendering.
+ratio for crisp rendering. For browser tests, install Playwright Chromium with
+`npx playwright install chromium` and run `npm run test:e2e`. The browser suite
+covers the real-control four-level journey, saved progress, corrupt-save
+fallback, local-only debug mode, offline play after initial page load, and
+browser console/network diagnostics. There is no production build or lint
+command.
 
 ## Module structure and current implementation
 
@@ -29,7 +35,9 @@ JSDoc typedefs as their documented JavaScript data contract:
 
 | Module | Responsibility |
 | --- | --- |
-| `game.js` | Browser entry point, fixed-step loop, and module composition |
+| `game.js` | Browser entry point, fixed-step simulation, UI/input wiring, lifecycle handling, and module composition |
+| `src/runtime/animation-loop.js` | Single-start requestAnimationFrame loop, bounded frame delta, and safe stop/reset |
+| `src/runtime/debug-mode.js` | Restrict diagnostic controls to explicit localhost opt-in |
 | `src/state/game-state.js` | Documented state, tile/crop/resource types, and centralized phase transitions |
 | `src/simulation/rules.js` | Player action rules and deterministic timer, growth, water, and hazard updates |
 | `src/simulation/placement.js` | Placement eligibility, orthogonal irrigation routing, and crop connectivity |
@@ -39,7 +47,7 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/levels/crops.js` | Data-driven crop costs, growth, water/drought rules, and visual stages |
 | `src/tutorial/level-one-tutorial.js` | Level 1 tutorial steps and event-gated progression |
 | `src/rendering/board-layout.js` | Logical grid geometry, bounds, and grid/canvas coordinate conversion |
-| `src/rendering/canvas-renderer.js` | Read-only Canvas rendering from current game state |
+| `src/rendering/canvas-renderer.js` | Read-only Canvas rendering with cached per-level tile bounds and neighbor indices |
 | `src/rendering/fit-canvas.js` | Uniform viewport fit calculation |
 | `src/input/controls.js` | Screen/grid conversion, pointer-to-tile mapping, and tool action creation |
 | `src/ui/hud.js` | State-driven level, resource, crop, selection, and control displays |
@@ -47,9 +55,13 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/persistence/campaign-progress.js` | Versioned local progress validation, completed-level records, unlocks, and best final scores |
 
 Simulation is independent of Canvas, DOM, input, and browser storage. The
-50ms fixed step is fed by a bounded animation-frame accumulator. Only the
-`PLAYING` phase advances simulation; pause and terminal phases reject gameplay
-actions. The Canvas renderer receives state but never changes it.
+50ms fixed step is fed by a bounded animation-frame accumulator; frame deltas
+are capped at 250ms. The animation loop starts only once, stops while the
+document is hidden or unloaded, and resets its clock on visibility restoration.
+Only the `PLAYING` phase advances simulation; pause and terminal phases reject
+gameplay actions. The Canvas renderer receives state but never changes it, and
+reuses cached level geometry rather than allocating tile bounds and neighbor
+lists on each frame.
 
 The HUD keeps the level objective, score progress, water, timer, crop counts,
 and current crop/tool selection visible around the board. Crop and tool buttons,
@@ -75,7 +87,7 @@ The campaign registry gives each level an independent grid, water source and
 budget, crop list, score or mixed-harvest objective, timer policy, geometry
 hazards, and difficulty tuning. Obstacles and dry terrain in the grid create
 level-specific routing constraints. A successful objective unlocks the
-following level;
+following level, or completes the campaign after Level 4;
 level selection is disabled during an active or paused season, while unlocked
 levels remain replayable from the picker. Best scores and the highest unlocked
 level are retained in versioned local storage. The main-menu Reset progress
@@ -84,7 +96,8 @@ completion records and best scores. Storage access, parsing, and save failures
 are reported in the HUD; the current session continues with in-memory progress.
 Restart and retry rebuild the selected level from its initial configuration,
 including crops, resources, score, timer, geometry schedule, and input
-selections.
+selections. Saved data is validated; corrupt or inaccessible storage falls
+back to fresh in-memory progress rather than crashing the game.
 
 First Furrow is a no-countdown, low-pressure tutorial room. It starts with 40
 water and a source but no irrigation channel, has no periodic water loss, and
@@ -102,10 +115,10 @@ countdown and highlighted destination lane. Empty cells become blocking terrain;
 channels in the destination lane are temporarily blocked and irrigation
 connectivity is recomputed, while planted crops stay protected. A fixed wall
 closes the lower-left detour, so the 45-second, 36-water season asks for 61
-harvest points, including one crop from the lower bed after the gate opens.
-A planned two-melon/lower-turnip harvest wins before the second water levy.
-Pausing freezes
-both the season timer and gate schedule.
+harvest points and requires one harvest from lower-bed plot `(4,3)` (one-based
+coordinates) after the gate opens. The score and plot requirements are visible
+in the HUD. A planned two-melon/lower-turnip harvest wins before the second
+water levy. Pausing freezes both the season timer and gate schedule.
 
 Water's Edge introduces a required mixed harvest: one Turnip, one Bean, and
 one Melon for 52 points. The objective and live crop counts are visible before
@@ -138,8 +151,10 @@ growth - 1 levy = 1. This strategy is exercised by the Level 4 simulation test.
 
 ## Scoring, outcomes, and results
 
-The HUD objective meter tracks harvested crop yield, which determines whether
-the level's harvest objective is complete. A terminal result uses this formula:
+The HUD objective meter tracks harvested crop yield. Level completion also
+checks the required crop mix (Levels 3–4) and required lower-bed harvest (Level
+2); the full requirements are shown before and during play. A terminal result
+uses this formula:
 
 `final = harvest yield + 25 objective points on a win + floor(20 × water remaining ÷ water capacity) + whole seconds remaining on a timed win`
 
@@ -160,8 +175,10 @@ Gameplay input remains disabled in all outcome phases.
 Pointer input uses primary `pointerdown` events, with touch's default follow-up
 behavior prevented; it does not register parallel click/touch handlers. With
 the board or page focused, **1–4** select tools, **5–7** select crops,
-**Space/P** pause or resume, **R** opens restart confirmation, and **D** toggles
-diagnostics. On the focused board, arrows move the tile cursor and **Enter**
+**Space/P** pause or resume, and **R** opens restart confirmation. Diagnostics
+are hidden and disabled except on localhost with the explicit `?debug=1` query;
+there **D** or the Debug button toggles the overlay. On the focused board,
+arrows move the tile cursor and **Enter**
 acts. **Escape** closes an open dialog or pauses a running season.
 Focused buttons retain normal browser Enter/Space activation. Restart cancel
 and Escape preserve the current season; only confirmation resets it.
@@ -170,9 +187,9 @@ The board data supports soil, fertile soil, dry ground, water sources,
 irrigation channels, boundaries, and obstacles. Crop and channel placement use
 shared occupancy checks. Channels connect only through orthogonal channel/source
 neighbors; source, dry, boundary, obstacle, and occupied cells cannot hold a
-crop or channel.
-Press **D** or use the debug toggle to inspect cell coordinates, placement
-eligibility, occupancy, and channel connectivity.
+crop or channel. On localhost with `?debug=1`, **D** or the debug toggle
+inspects cell coordinates, placement eligibility, occupancy, and channel
+connectivity.
 
 The crop palette shows seed cost, water use per full growth cycle, and yield.
 Crop definitions supply growth time, drought tolerance, visual stages, and
@@ -251,7 +268,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 22. Test simulation rules, level objectives, and state transitions.
 23. Test keyboard, pointer, responsive layout, and Canvas fallbacks.
 24. Polish art/audio feedback, accessibility, and performance.
-25. Run release checks, document controls, and package the playable build.
+25. Run release checks, document controls, and deliver the playable source project.
 
 ## Project status checklist
 
@@ -259,6 +276,9 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - [x] Establish a no-dependency vanilla browser entry point and `npm run dev`.
 - [x] Start a responsive, HiDPI-aware placeholder Canvas with a RAF loop.
 - [x] Add cleanup-safe resize/page lifecycle handling and viewport fit tests.
+- [x] Guard the animation loop against duplicate starts, cap tab-resume delta, and stop/reset it across visibility and page lifecycle changes.
+- [x] Restrict debug controls to explicit localhost opt-in; add browser diagnostics for console warnings/errors, failed requests, and off-origin traffic.
+- [x] Cache immutable Canvas tile geometry/neighbors and verify the loaded campaign remains playable offline.
 - [x] Add deterministic Node.js unit coverage for simulation rules, boundary conditions, campaign progress, and restart behavior.
 - [x] Add a responsive, state-driven HUD with level/resources/crop counts, wired controls, help, and optional sound effects.
 - [x] Audit desktop, tablet, phone, and landscape layouts; keep controls reachable and add keyboard tile announcements plus explicit low-water/countdown text states.
@@ -282,6 +302,7 @@ current Level 1–4 requests define the campaign roles and acceptance criteria.
 - [x] Polish original Canvas art, distinguish visual states beyond color, add render-only water/crop/harvest feedback, and complete muted, user-activated sound cues with reduced-motion support.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
+- [x] Document setup, controls, campaign objectives, architecture, persistence, accessibility, testing, and known limitations in the root README.
 - [ ] Confirm the original Level 1 brief and compare the Level 2 request with its source brief when available.
 - [ ] Reconcile the provisional four-level campaign mapping with the original Level 1/2 source documents.
 

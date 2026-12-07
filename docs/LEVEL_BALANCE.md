@@ -3,12 +3,15 @@
 ## Verification method
 
 The winning plans below were checked against the shipped campaign registry with
-50 ms deterministic simulation steps in `npm test`. The browser journey in
-`npm run test:e2e` also played the real campaign controls, Canvas placements,
-growth, harvests, geometry shifts, results, and persisted unlocks. Coordinates
-in the walkthroughs are one-based `(row, column)`; tile IDs and the campaign
-registry are zero-based. Water ledgers assume actions happen promptly and the
-stated growth/wait time is exact.
+50 ms deterministic simulation steps in `npm test`; Level 2's lower-bed
+requirement and exact route/water ledger have focused simulation assertions.
+The browser journey in `npm run test:e2e` also played the real campaign controls,
+Canvas placements, growth, harvests, geometry shifts, results, and persisted
+unlocks. It additionally checks corrupt-save fallback, local-only debug
+controls, offline play after initial load, browser console diagnostics, and
+network requests. Coordinates in the walkthroughs are one-based
+`(row, column)`; tile IDs and the campaign registry are zero-based. Water
+ledgers assume actions happen promptly and the stated growth/wait time is exact.
 
 The shared scoring rule is harvested yield + 25 for a win + up to 20 points for
 remaining water + whole seconds remaining on a timed win. The objective uses
@@ -36,8 +39,9 @@ harvest yield, not the final bonus score.
 
 ## Level 2 — Better Rows (timing and geometry)
 
-- **Objective:** Harvest at least 61 points, including one crop from the lower
-  bed after the gate opens; 45-second countdown.
+- **Objective:** Harvest at least 61 points and harvest at least one crop from
+  lower-bed plot `(4,3)` after the gate opens; 45-second countdown. The plot
+  requirement is independent of score and displayed as live HUD progress.
 - **Starting resources:** 36/36 water and 10 seeds; first 1-water levy at 18
   seconds.
 - **Crop choices:** Turnip (1 seed, 3 seconds, 0.5 water/cycle, 8 points), Bean
@@ -58,14 +62,15 @@ harvest yield, not the final bonus score.
   8.5 crop demand = 17.62`. The run wins with 68 harvest points and a final
   score of 129.
 - **Balance decision:** The earlier 75-second clock left 57 seconds on this
-  verified 18-second solution, while the 45-point target let two Melons win
-  before the first gate movement. A near-source replant can now exceed the
-  score target before the shift, so Level 2 explicitly requires a harvested
-  crop from `(4,3)`. The fixed wall and gate make that lower plot reachable only
-  through the changing passage. A deterministic test confirms the side-plot
-  harvest remains short of completing the objective until the lower bed is
-  harvested. The 45-second clock leaves 27 seconds on the planned run; even
-  missing the first opening leaves time to use the next 30-second gate phase.
+  verified 18-second solution, while the old 45-point target let two Melons
+  win before the first gate movement. Two Melons alone now score 60; replanting
+  and harvesting a near-source Turnip can exceed 61 before the shift, so the
+  objective also requires a harvest from `(4,3)`. The fixed wall and gate make
+  the lower plot reachable only through the changing passage. A deterministic
+  test confirms that exceeding the score without the lower-bed harvest does
+  not end the level. The 45-second clock leaves 27 seconds on the verified
+  route; the player also has time to use the next 30-second gate phase after
+  missing the first opening.
 
 ## Level 3 — Water's Edge (crop and route planning)
 
