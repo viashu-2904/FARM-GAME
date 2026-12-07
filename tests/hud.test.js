@@ -60,6 +60,7 @@ function createHudElements() {
     waterMetric: createButton(),
     timerMetric: createButton(),
     timerValue: { textContent: "" },
+    geometryShift: createButton(),
     cropCount: { textContent: "" },
     selectedCrop: { textContent: "" },
     selectedTool: { textContent: "" },
@@ -160,6 +161,9 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
   assert.equal(elements.levelOptions[2].disabled, true);
   assert.equal(elements.timerMetric.hidden, false);
   assert.equal(elements.timerValue.textContent, "00:42");
+  assert.equal(elements.geometryShift.hidden, false);
+  assert.equal(elements.geometryShift.textContent, "Gate · 00:15");
+  assert.match(elements.geometryShift.getAttribute("aria-label"), /Center gate shifts in 00:15/);
   assert.equal(elements.cropCount.textContent, "3 planted · 1 ripe");
   assert.equal(elements.selectedCrop.textContent, "Bean");
   assert.equal(elements.crops[1].querySelector(".key-hint").textContent, "6");
@@ -182,4 +186,31 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
     null,
   );
   assert.equal(elements.timerMetric.hidden, true);
+});
+
+test("Level 2 HUD telegraphs the next gate and explains the warning state", () => {
+  const baseState = createInitialGameState();
+  const elements = createHudElements();
+  const state = {
+    ...baseState,
+    phase: GAME_PHASE.PLAYING,
+    levelIndex: 1,
+    level: CAMPAIGN_LEVELS[1],
+    campaignProgress: {
+      unlockedLevelIndex: 1,
+      bestScores: {},
+    },
+    geometry: {
+      ...baseState.geometry,
+      elapsedMs: CAMPAIGN_LEVELS[1].geometryShift.intervalMs - 3000,
+    },
+  };
+
+  updateHud(state, "plant", "turnip", "single", elements, false, null);
+
+  assert.equal(elements.geometryShift.hidden, false);
+  assert.equal(elements.geometryShift.textContent, "Shift · 00:03");
+  assert.equal(elements.timerMetric.dataset.shiftWarning, "true");
+  assert.match(elements.instructions.textContent, /Center gate shifts in 00:03/);
+  assert.match(elements.instructions.textContent, /crops stay safe/);
 });

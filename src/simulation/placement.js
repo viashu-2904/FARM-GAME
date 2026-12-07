@@ -16,7 +16,11 @@ export function canPlaceIrrigationChannel(tile) {
 
 export function isRoutableTile(tile) {
   return tile.terrain === TERRAIN.WATER_SOURCE
-    || (tile.terrain === TERRAIN.IRRIGATION_CHANNEL && tile.irrigation !== null);
+    || (
+      tile.terrain === TERRAIN.IRRIGATION_CHANNEL
+      && tile.irrigation !== null
+      && tile.geometryBlocked !== true
+    );
 }
 
 function getTileAt(tiles, row, column) {
@@ -36,6 +40,7 @@ export function isCropConnectedToWater(tile, tiles) {
   return getOrthogonalNeighbors(tile, tiles).some((neighbor) => (
     neighbor.terrain === TERRAIN.IRRIGATION_CHANNEL
     && neighbor.irrigation !== null
+    && neighbor.geometryBlocked !== true
     && neighbor.irrigation.connected
   ));
 }
@@ -50,6 +55,7 @@ export function recomputeIrrigationConnections(tiles) {
       if (
         neighbor.terrain === TERRAIN.IRRIGATION_CHANNEL
         && neighbor.irrigation !== null
+        && neighbor.geometryBlocked !== true
         && !connected.has(neighbor.id)
       ) {
         connected.add(neighbor.id);
@@ -59,12 +65,13 @@ export function recomputeIrrigationConnections(tiles) {
   }
 
   return tiles.map((tile) => {
-    if (tile.irrigation === null || tile.irrigation.connected === connected.has(tile.id)) {
+    const isConnected = tile.geometryBlocked !== true && connected.has(tile.id);
+    if (tile.irrigation === null || tile.irrigation.connected === isConnected) {
       return tile;
     }
     return {
       ...tile,
-      irrigation: { ...tile.irrigation, connected: connected.has(tile.id) },
+      irrigation: { ...tile.irrigation, connected: isConnected },
     };
   });
 }
@@ -79,6 +86,7 @@ export function findIrrigationRoute(tiles, targetTileId) {
     tile.terrain === TERRAIN.WATER_SOURCE
     || (
       tile.terrain === TERRAIN.IRRIGATION_CHANNEL
+      && tile.geometryBlocked !== true
       && tile.irrigation?.connected === true
     )
   ));

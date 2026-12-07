@@ -58,6 +58,7 @@ const elements = {
   waterMetric: document.querySelector("#water-value")?.parentElement,
   timerMetric: document.querySelector("#timer-metric"),
   timerValue: document.querySelector("#timer-value"),
+  geometryShift: document.querySelector("#geometry-shift-value"),
   cropCount: document.querySelector("#crop-count"),
   selectedCrop: document.querySelector("#selected-crop"),
   selectedTool: document.querySelector("#selected-tool"),
@@ -174,6 +175,11 @@ function refreshHud() {
     : null;
   const plantedCount = state.tiles.filter((tile) => tile.crop !== null).length;
   const matureCount = state.tiles.filter((tile) => tile.crop?.status === "mature").length;
+  const shiftRemainingSeconds = state.level.geometryShift === null
+    ? 0
+    : Math.ceil(
+      (state.level.geometryShift.intervalMs - state.geometry.elapsedMs) / 1000,
+    );
   const signature = [
     state.phase,
     state.levelIndex,
@@ -192,6 +198,8 @@ function refreshHud() {
     cropStatusMessage || "",
     plantedCount,
     matureCount,
+    state.geometry.phaseIndex,
+    shiftRemainingSeconds,
     soundEnabled,
     systemMessage,
     persistenceMessage,

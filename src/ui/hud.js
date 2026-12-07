@@ -44,6 +44,20 @@ export function updateHud(
     ? Math.max(0, Math.min(1, state.water.available / state.water.capacity))
     : 0;
   const timerEnabled = state.level.timer.enabled;
+  const geometryShift = state.level.geometryShift;
+  const shiftRemainingMs = geometryShift === null
+    ? null
+    : geometryShift.intervalMs - state.geometry.elapsedMs;
+  const shiftWarning = shiftRemainingMs !== null
+    && shiftRemainingMs <= geometryShift.warningMs;
+  const nextGeometryPhase = geometryShift === null
+    ? null
+    : geometryShift.phases[
+      (state.geometry.phaseIndex + 1) % geometryShift.phases.length
+    ];
+  const shiftWarningText = shiftWarning
+    ? `${nextGeometryPhase.name} shifts in ${formatTime(Math.ceil(shiftRemainingMs / 1000))}. Channels may lose flow; crops stay safe.`
+    : null;
   const statusByPhase = {
     [GAME_PHASE.MENU]: `Ready to farm · ${state.level.name}`,
     [GAME_PHASE.PLAYING]: `Season underway · ${state.level.name}`,
@@ -72,10 +86,20 @@ export function updateHud(
     timerEnabled && state.phase === GAME_PHASE.PLAYING && seconds <= 10,
   );
   elements.timerValue.textContent = formatTime(seconds);
+  elements.geometryShift.hidden = geometryShift === null;
+  elements.timerMetric.dataset.shiftWarning = String(shiftWarning);
+  if (geometryShift !== null) {
+    const formattedShiftTime = formatTime(Math.ceil(shiftRemainingMs / 1000));
+    elements.geometryShift.textContent = `${shiftWarning ? "Shift" : "Gate"} · ${formattedShiftTime}`;
+    elements.geometryShift.setAttribute(
+      "aria-label",
+      `${nextGeometryPhase.name} shifts in ${formattedShiftTime}.`,
+    );
+  }
   elements.cropCount.textContent = `${crops.length} planted · ${matureCrops} ripe`;
   elements.waterMetric.dataset.low = String(waterRatio <= 0.25);
   elements.status.textContent = statusByPhase[state.phase];
-  elements.instructions.textContent = state.feedback?.message || systemMessage || cropStatusMessage || (
+  elements.instructions.textContent = shiftWarningText || state.feedback?.message || systemMessage || cropStatusMessage || (
     state.phase === GAME_PHASE.PLAYING
       ? "Click or tap a tile to use the selected tool. Focus the board for arrow keys and Enter."
       : "Plant crops on soil, route channels from the water source, then harvest ripe crops."

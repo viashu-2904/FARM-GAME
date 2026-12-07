@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderGame } from "../src/rendering/canvas-renderer.js";
 import { CROP_DEFINITIONS } from "../src/levels/crops.js";
-import { applyPlayerAction, advanceSimulation } from "../src/simulation/rules.js";
+import {
+  applyPlayerAction,
+  advanceSimulation,
+  getIrrigationPlacementPlan,
+} from "../src/simulation/rules.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "../src/state/game-state.js";
 
 function startLevel() {
@@ -13,7 +17,8 @@ function startTimedLevel() {
   let state = startLevel();
   state = { ...state, score: state.level.objective.targetScore };
   state = transitionGameState(state, { type: "WIN" });
-  return transitionGameState(state, { type: "ADVANCE" });
+  state = transitionGameState(state, { type: "ADVANCE" });
+  return applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-1-1" });
 }
 
 function runFixedSteps(state, durationMs) {
@@ -38,6 +43,7 @@ test("fixed simulation steps advance timer, crop growth, and hazards determinist
   const crop = state.tiles.find((tile) => tile.id === "tile-2-1").crop;
   assert.equal(crop.growthMs, CROP_DEFINITIONS[crop.type].growthDurationMs);
   const expectedWater = state.level.startingWater
+    - state.level.difficulty.irrigationSetupCost
     - state.level.difficulty.channelWaterPerSecond
       * state.level.difficulty.hazardIntervalMs / 1000
     - state.level.difficulty.hazardWaterLoss
@@ -52,6 +58,7 @@ test("pausing freezes timer and crop growth; timeout produces a terminal outcome
 
   const paused = transitionGameState(state, { type: "PAUSE" });
   assert.strictEqual(advanceSimulation(paused, 5000), paused);
+  assert.deepEqual(paused.geometry, state.geometry);
 
   const almostOutOfTime = {
     ...state,
@@ -60,6 +67,70 @@ test("pausing freezes timer and crop growth; timeout produces a terminal outcome
   const lost = advanceSimulation(almostOutOfTime, 50);
   assert.equal(lost.phase, GAME_PHASE.LEVEL_LOST);
   assert.equal(lost.outcome.reason, "time");
+});
+
+test("the Level 2 gate telegraphs, blocks channels, and restores their flow on schedule", () => {
+  let state = startTimedLevel();
+  const gateChannelId = "tile-2-3";
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-2").terrain, "obstacle");
+  const blockedCrop = applyPlayerAction(state, {
+    type: "PLANT",
+    tileId: "tile-2-2",
+    cropId: "turnip",
+  });
+  assert.match(blockedCrop.feedback.message, /obstacle terrain/);
+
+  const route = getIrrigationPlacementPlan(state, gateChannelId, "route");
+  assert.equal(route.error, null);
+  state = applyPlayerAction(state, {
+    type: "IRRIGATE_ROUTE",
+    tileId: gateChannelId,
+  });
+  assert.equal(state.tiles.find((tile) => tile.id === gateChannelId).irrigation.connected, true);
+
+  state = runFixedSteps(state, state.level.geometryShift.intervalMs - 50);
+  assert.equal(state.geometry.shiftCount, 0);
+  assert.equal(state.geometry.elapsedMs, state.level.geometryShift.intervalMs - 50);
+
+  state = advanceSimulation(state, 50);
+  const blockedChannel = state.tiles.find((tile) => tile.id === gateChannelId);
+  assert.equal(state.geometry.shiftCount, 1);
+  assert.equal(state.geometry.phaseIndex, 1);
+  assert.equal(blockedChannel.geometryBlocked, true);
+  assert.equal(blockedChannel.irrigation.connected, false);
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-2").terrain, "soil");
+
+  state = runFixedSteps(state, state.level.geometryShift.intervalMs);
+  const reopenedChannel = state.tiles.find((tile) => tile.id === gateChannelId);
+  assert.equal(state.geometry.phaseIndex, 0);
+  assert.equal(reopenedChannel.geometryBlocked, false);
+  assert.equal(reopenedChannel.irrigation.connected, true);
+});
+
+test("a planned Level 2 harvest can beat the clock and gate", () => {
+  let state = startTimedLevel();
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-1-2", cropId: "melon" });
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1", cropId: "bean" });
+  state = runFixedSteps(state, 9000);
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-1-2").crop.status, "mature");
+  assert.equal(state.tiles.find((tile) => tile.id === "tile-2-1").crop.status, "mature");
+
+  state = applyPlayerAction(state, { type: "HARVEST", tileId: "tile-1-2" });
+  state = applyPlayerAction(state, { type: "HARVEST", tileId: "tile-2-1" });
+  assert.equal(state.score, 44);
+  assert.equal(state.phase, GAME_PHASE.PLAYING);
+
+  state = runFixedSteps(state, 6000);
+  assert.equal(state.geometry.phaseIndex, 1);
+  state = applyPlayerAction(state, { type: "IRRIGATE", tileId: "tile-1-2" });
+  state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-2", cropId: "turnip" });
+  state = runFixedSteps(state, 3000);
+  state = applyPlayerAction(state, { type: "HARVEST", tileId: "tile-2-2" });
+
+  assert.equal(state.phase, GAME_PHASE.LEVEL_WON);
+  assert.equal(state.score, 52);
+  assert.ok(state.timer.remainingMs > 0);
+  assert.ok(state.water.available >= 0);
 });
 
 test("the untimed ridge level advances hazards without timing out", () => {

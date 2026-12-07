@@ -1,5 +1,5 @@
 import { CAMPAIGN_LEVELS, TERRAIN } from "../levels/campaign.js";
-import { recomputeIrrigationConnections } from "../simulation/placement.js";
+import { applyGeometryPhase } from "../simulation/geometry.js";
 import {
   canSelectCampaignLevel,
   createInitialCampaignProgress,
@@ -15,10 +15,11 @@ import {
  * @typedef {"waiting" | "irrigated" | "insufficient-water" | "stored-moisture" | "mature" | "withered"} CropWaterStatus
  * @typedef {{ type: string, growthMs: number, droughtMs: number, status: CropStatus, waterStatus: CropWaterStatus }} Crop
  * @typedef {{ connected: boolean, waterPerSecond: number, baseTerrain: TerrainType }} Irrigation
- * @typedef {{ id: string, row: number, column: number, terrain: TerrainType, crop: Crop | null, irrigation: Irrigation | null }} Tile
+ * @typedef {{ id: string, row: number, column: number, terrain: TerrainType, crop: Crop | null, irrigation: Irrigation | null, geometryBlocked: boolean }} Tile
  * @typedef {{ available: number, capacity: number }} WaterState
  * @typedef {{ elapsedMs: number, remainingMs: number }} TimerState
  * @typedef {{ elapsedMs: number, count: number }} HazardState
+ * @typedef {{ elapsedMs: number, phaseIndex: number, shiftCount: number }} GeometryState
  * @typedef {{ message: string, remainingMs: number }} GameFeedback
  * @typedef {{ kind: "won" | "lost" | "campaign-complete", reason: string | null, score: number }} Outcome
  * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "SELECT_LEVEL" | "FEEDBACK"} GameStateEventType
@@ -32,6 +33,7 @@ import {
  * @property {{ available: number, capacity: number }} seeds
  * @property {TimerState} timer
  * @property {HazardState} hazards
+ * @property {GeometryState} geometry
  * @property {number} score
  * @property {{ unlockedLevelIndex: number, bestScores: Record<string, number> }} campaignProgress
  * @property {Outcome | null} outcome
@@ -70,11 +72,12 @@ function createLevelState(levelIndex, phase, campaignProgress) {
             baseTerrain: TERRAIN.SOIL,
           }
           : null,
+        geometryBlocked: false,
       });
     }
   }
 
-  const connectedTiles = recomputeIrrigationConnections(tiles);
+  const connectedTiles = applyGeometryPhase(tiles, level, 0);
   return {
     phase,
     levelIndex,
@@ -96,6 +99,11 @@ function createLevelState(levelIndex, phase, campaignProgress) {
     hazards: {
       elapsedMs: 0,
       count: 0,
+    },
+    geometry: {
+      elapsedMs: 0,
+      phaseIndex: 0,
+      shiftCount: 0,
     },
     score: 0,
     outcome: null,

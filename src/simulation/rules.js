@@ -13,6 +13,7 @@ import {
   isCropConnectedToWater,
   recomputeIrrigationConnections,
 } from "./placement.js";
+import { applyGeometryPhase } from "./geometry.js";
 
 /**
  * @typedef {"PLANT" | "IRRIGATE" | "IRRIGATE_ROUTE" | "REMOVE_IRRIGATION" | "HARVEST"} PlayerActionType
@@ -272,10 +273,11 @@ export function applyPlayerAction(state, action) {
       ...tile,
       terrain: tile.irrigation.baseTerrain,
       irrigation: null,
+      geometryBlocked: false,
     };
     return {
       ...state,
-      tiles: recomputeIrrigationConnections(tiles),
+      tiles: applyGeometryPhase(tiles, state.level, state.geometry.phaseIndex),
       feedback: {
         message: "Channel removed. No setup water is refunded.",
         remainingMs: 2000,
@@ -298,7 +300,7 @@ export function applyPlayerAction(state, action) {
     tiles[tileIndex] = { ...tile, crop: null };
     return {
       ...state,
-      tiles,
+      tiles: applyGeometryPhase(tiles, state.level, state.geometry.phaseIndex),
       feedback: {
         message: `${cropDefinition.name} withered crop cleared. No yield was earned.`,
         remainingMs: 2500,
@@ -318,7 +320,7 @@ export function applyPlayerAction(state, action) {
   tiles[tileIndex] = { ...tile, crop: null };
   const nextState = {
     ...state,
-    tiles,
+    tiles: applyGeometryPhase(tiles, state.level, state.geometry.phaseIndex),
     score,
     feedback: {
       message: `Harvested ${cropDefinition.name}: +${cropDefinition.scoreValue} points. Plot cleared.`,
@@ -350,7 +352,21 @@ export function advanceSimulation(state, deltaMs) {
   const elapsedMs = state.level.timer.enabled
     ? Math.min(deltaMs, state.timer.remainingMs)
     : deltaMs;
-  const irrigationUse = state.tiles.reduce(
+  const geometryShift = state.level.geometryShift;
+  const geometryElapsedMs = geometryShift === null
+    ? 0
+    : state.geometry.elapsedMs + elapsedMs;
+  const shiftsThisStep = geometryShift === null
+    ? 0
+    : Math.floor(geometryElapsedMs / geometryShift.intervalMs);
+  let geometryPhaseIndex = state.geometry.phaseIndex;
+  for (let shift = 0; shift < shiftsThisStep; shift += 1) {
+    geometryPhaseIndex = (geometryPhaseIndex + 1) % geometryShift.phases.length;
+  }
+  const tilesAtStep = shiftsThisStep > 0
+    ? applyGeometryPhase(state.tiles, state.level, geometryPhaseIndex)
+    : state.tiles;
+  const irrigationUse = tilesAtStep.reduce(
     (total, tile) => total + (
       tile.irrigation !== null && tile.irrigation.connected
         ? tile.irrigation.waterPerSecond * elapsedMs / 1000
@@ -367,7 +383,7 @@ export function advanceSimulation(state, deltaMs) {
     0,
     state.water.available - irrigationUse - waterLostToHazards,
   );
-  const cropWork = state.tiles.map((tile) => {
+  const cropWork = tilesAtStep.map((tile) => {
     if (
       tile.crop === null
       || tile.crop.status === "mature"
@@ -383,7 +399,7 @@ export function advanceSimulation(state, deltaMs) {
       elapsedMs,
       Math.max(0, definition.growthDurationMs - tile.crop.growthMs),
     );
-    const connected = isCropConnectedToWater(tile, state.tiles);
+    const connected = isCropConnectedToWater(tile, tilesAtStep);
     const waterRate = definition.waterPerGrowthCycle / definition.growthDurationMs;
     return {
       definition,
@@ -401,7 +417,7 @@ export function advanceSimulation(state, deltaMs) {
     ? cropWaterUsed / totalCropWaterDemand
     : 0;
   waterAvailable -= cropWaterUsed;
-  const tiles = state.tiles.map((tile, index) => {
+  const tiles = tilesAtStep.map((tile, index) => {
     const work = cropWork[index];
     if (tile.crop === null || work === null) {
       return tile;
@@ -463,6 +479,13 @@ export function advanceSimulation(state, deltaMs) {
         - hazardsThisStep * state.level.difficulty.hazardIntervalMs,
       count: state.hazards.count + hazardsThisStep,
     },
+    geometry: geometryShift === null
+      ? state.geometry
+      : {
+        elapsedMs: geometryElapsedMs - shiftsThisStep * geometryShift.intervalMs,
+        phaseIndex: geometryPhaseIndex,
+        shiftCount: state.geometry.shiftCount + shiftsThisStep,
+      },
     feedback: feedbackRemainingMs > 0
       ? { ...state.feedback, remainingMs: feedbackRemainingMs }
       : null,

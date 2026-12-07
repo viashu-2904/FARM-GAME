@@ -29,6 +29,7 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/state/game-state.js` | Documented state, tile/crop/resource types, and centralized phase transitions |
 | `src/simulation/rules.js` | Player action rules and deterministic timer, growth, water, and hazard updates |
 | `src/simulation/placement.js` | Placement eligibility, orthogonal irrigation routing, and crop connectivity |
+| `src/simulation/geometry.js` | Apply scheduled terrain phases and recompute irrigation after a gate shift |
 | `src/levels/campaign.js` | Validated four-level registry: grids, sources, crops, objectives, timers, geometry hazards, and difficulty |
 | `src/levels/crops.js` | Data-driven crop costs, growth, water/drought rules, and visual stages |
 | `src/tutorial/level-one-tutorial.js` | Level 1 tutorial steps and event-gated progression |
@@ -68,6 +69,15 @@ Each step advances only after the corresponding successful input or observed
 simulation state (including an actual connected crop and a mature crop). The
 guide can be replayed from the field guide; restarting the level resets its
 gameplay lesson.
+
+Better Rows adds a shifting gate to the crop-and-irrigation loop. The gate
+alternates between two inner-lane cells every 15 seconds, with a four-second
+countdown and highlighted destination lane. Empty cells become blocking terrain;
+channels in the destination lane are temporarily blocked and irrigation
+connectivity is recomputed, while planted crops stay protected. The 75-second
+season starts with 36 water and asks for 45 harvest points. A planned
+melon/bean/turnip harvest can win before the first water levy. Pausing freezes
+both the season timer and gate schedule.
 
 Pointer input uses primary `pointerdown` events, with touch's default follow-up
 behavior prevented; it does not register parallel click/touch handlers. With
@@ -127,16 +137,15 @@ total water cost.
 
 ## Four-level campaign mapping
 
-The original Level 1 and Level 2 briefs were not present in the starting
-workspace. The mapping below is therefore a provisional campaign structure,
-not a claim about missing brief details. When those briefs are supplied, carry
-their exact mechanics, objectives, and constraints into the corresponding
-campaign pair.
+The original Level 1 and Level 2 source briefs were not present in the starting
+workspace. The current Level 2 request now defines the shifting-gate challenge;
+the remaining campaign mapping is still provisional until the original briefs
+are available.
 
 | Campaign level | Brief source | Provisional role |
 | --- | --- | --- |
 | 1 — First Furrow | Original Level 1 | Onboard the player to the core farm loop and a simple harvest goal. |
-| 2 — Better Rows | Original Level 1 | Extend the same brief with a planning/efficiency objective. |
+| 2 — Better Rows | Current Level 2 request | Add a telegraphed shifting gate and countdown to the crop/irrigation loop. |
 | 3 — Water's Edge | Original Level 2 | Introduce the second brief's distinct mechanic or constraint. |
 | 4 — Final Harvest | Original Level 2 | Combine that brief's mechanics in a higher-pressure finale. |
 
@@ -155,7 +164,7 @@ campaign pair.
 11. Implement the base farm actions and their validation rules.
 12. Implement crop growth, harvest, and resource accounting.
 13. Implement the Level 1 objective and completion/retry flow.
-14. Implement the Level 2 objective using its confirmed original brief.
+14. Implement Level 2's supplied shifting-geometry and countdown requirements.
 15. Implement the Level 3 objective using its confirmed original brief.
 16. Implement the Level 4 finale and campaign completion flow.
 17. Add tuning data and validate difficulty/progression across the campaign.
@@ -187,18 +196,20 @@ campaign pair.
 - [x] Add primary pointer/touch handling, board keyboard controls, documented shortcuts, and restart confirmation.
 - [x] Define four distinct level configurations, gate level selection by wins, support replay, and persist best scores.
 - [x] Implement the Level 1 tutorial with event-driven steps, a dismiss/replay overlay, no timer or water-loss hazard, and a first-attempt harvest objective.
+- [x] Implement Level 2's telegraphed shifting gate, countdown, pause freeze, connection updates, and balanced win path.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
-- [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.
-- [ ] Confirm original Level 1/2 briefs and tune the provisional campaign objectives against them.
+- [ ] Confirm the original Level 1 brief and compare the Level 2 request with its source brief when available.
+- [ ] Reconcile the provisional four-level campaign mapping with the original Level 1/2 source documents.
 
 ## Assumptions
 
 - Strategy G0089 is a single-screen, browser-based Canvas game with no
   framework or external runtime dependency.
-- The four campaign levels are two progressive steps per original brief:
-  Levels 1–2 derive from original Level 1, and Levels 3–4 derive from original
-  Level 2.
+- The original Level 1/2 source documents were not included in the repository.
+  The current Level 2 request defines the shifting-gate challenge; the remaining
+  campaign-to-brief mapping is provisional until the source documents are
+  available.
 - The current plant/irrigate/harvest loop and four level configurations are
   scaffolding for the architecture; balance and level mechanics remain
   provisional until the source briefs are available.

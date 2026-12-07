@@ -43,7 +43,7 @@ test("campaign data includes every terrain type and Level 1 starts without a cha
   const channel = state.tiles.find((tile) => tile.terrain === TERRAIN.IRRIGATION_CHANNEL);
   assert.ok(source);
   assert.equal(channel, undefined);
-  assert.equal(CAMPAIGN_LEVELS[1].terrainMap[1][1], TERRAIN.IRRIGATION_CHANNEL);
+  assert.equal(CAMPAIGN_LEVELS[1].terrainMap[1][1], TERRAIN.SOIL);
 });
 
 test("grid and screen conversion round-trip on wide, narrow, and letterboxed canvases", () => {

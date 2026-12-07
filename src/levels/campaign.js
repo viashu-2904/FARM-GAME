@@ -16,6 +16,7 @@
  *   objective: { type: "harvest-score", targetScore: number, description: string },
  *   timer: { enabled: boolean, durationMs: number },
  *   geometryHazards: readonly { kind: string, terrain: string, cells: readonly (readonly [number, number])[], description: string }[],
+ *   geometryShift: { intervalMs: number, warningMs: number, phases: readonly { name: string, cells: readonly (readonly [number, number])[] }[] } | null,
  *   difficulty: {
  *     label: string,
  *     irrigationSetupCost: number,
@@ -48,6 +49,7 @@ const TERRAIN_BY_SYMBOL = Object.freeze({
 
 function defineLevel(config) {
   const { grid, waterSource, geometryHazards } = config;
+  const geometryShift = config.geometryShift || null;
   const columns = grid[0]?.length || 0;
   if (
     grid.length === 0
@@ -86,6 +88,38 @@ function defineLevel(config) {
     }
   }
 
+  if (geometryShift !== null) {
+    if (
+      !Number.isInteger(geometryShift.intervalMs)
+      || geometryShift.intervalMs <= 0
+      || !Number.isInteger(geometryShift.warningMs)
+      || geometryShift.warningMs <= 0
+      || geometryShift.warningMs >= geometryShift.intervalMs
+      || geometryShift.phases.length < 2
+    ) {
+      throw new TypeError(`Level ${config.id} has an invalid geometry-shift schedule.`);
+    }
+
+    for (const phase of geometryShift.phases) {
+      if (!phase.name || phase.cells.length === 0) {
+        throw new TypeError(`Geometry-shift phases in ${config.id} need a name and at least one cell.`);
+      }
+      const phaseCells = new Set();
+      for (const [row, column] of phase.cells) {
+        const key = `${row},${column}`;
+        if (
+          !Number.isInteger(row)
+          || !Number.isInteger(column)
+          || ![TERRAIN.SOIL, TERRAIN.FERTILE_SOIL].includes(terrainMap[row]?.[column])
+          || phaseCells.has(key)
+        ) {
+          throw new TypeError(`Invalid geometry-shift cell in ${config.id} at ${key}.`);
+        }
+        phaseCells.add(key);
+      }
+    }
+  }
+
   return Object.freeze({
     ...config,
     rows: grid.length,
@@ -96,6 +130,15 @@ function defineLevel(config) {
     availableCrops: Object.freeze([...config.availableCrops]),
     objective: Object.freeze({ ...config.objective }),
     timer: Object.freeze({ ...config.timer }),
+    geometryShift: geometryShift === null
+      ? null
+      : Object.freeze({
+        ...geometryShift,
+        phases: Object.freeze(geometryShift.phases.map((phase) => Object.freeze({
+          ...phase,
+          cells: Object.freeze(phase.cells.map((cell) => Object.freeze([...cell]))),
+        }))),
+      }),
     geometryHazards: Object.freeze(geometryHazards.map((hazard) => Object.freeze({
       ...hazard,
       cells: Object.freeze(hazard.cells.map((cell) => Object.freeze([...cell]))),
@@ -153,26 +196,26 @@ export const CAMPAIGN_LEVELS = Object.freeze([
   defineLevel({
     id: "better-rows",
     name: "Better Rows",
-    description: "Route through a broken stone wall to reach the eastern beds.",
+    description: "A shifting gate alternates between the inner lanes; watch its countdown before routing water.",
     grid: [
       "#######",
-      "SC+X..#",
+      "S.+X..#",
       "#.+..+#",
       "#..X+.#",
       "#.++..#",
     ],
     waterSource: { row: 1, column: 0 },
-    startingWater: 24,
-    waterCapacity: 24,
+    startingWater: 36,
+    waterCapacity: 36,
     startingSeeds: 10,
     seedCapacity: 10,
     availableCrops: ["turnip", "bean", "melon"],
     objective: {
       type: "harvest-score",
-      targetScore: 30,
-      description: "Harvest crops worth 30 points; the eastern bed rewards a planned route.",
+      targetScore: 45,
+      description: "Harvest 45 points. Plan crops around the shifting gate and keep a route in reserve.",
     },
-    timer: { enabled: true, durationMs: 65000 },
+    timer: { enabled: true, durationMs: 75000 },
     geometryHazards: [
       {
         kind: "broken-wall",
@@ -181,11 +224,19 @@ export const CAMPAIGN_LEVELS = Object.freeze([
         description: "The wall leaves one central passage between the beds.",
       },
     ],
+    geometryShift: {
+      intervalMs: 15000,
+      warningMs: 4000,
+      phases: [
+        { name: "Inner gate", cells: [[2, 2]] },
+        { name: "Center gate", cells: [[2, 3]] },
+      ],
+    },
     difficulty: {
       label: "Routing",
       irrigationSetupCost: 2,
       channelWaterPerSecond: 0.12,
-      hazardIntervalMs: 11000,
+      hazardIntervalMs: 18000,
       hazardWaterLoss: 1,
     },
   }),

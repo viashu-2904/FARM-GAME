@@ -563,6 +563,20 @@ button:disabled {
   color: #ffbf9e;
 }
 
+.geometry-shift-value {
+  overflow: hidden;
+  color: #c9d4bf;
+  font-size: 0.62rem;
+  font-weight: 750;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-metric[data-shift-warning="true"] .geometry-shift-value {
+  color: #ffd166;
+}
+
 .hud-metric[data-low="true"] .metric-value {
   color: #ffd28b;
 }
@@ -891,6 +905,11 @@ button:disabled {
     grid-column: 2;
     grid-row: 1 / span 2;
     text-align: right;
+  }
+
+  .geometry-shift-value {
+    grid-column: 1 / -1;
+    grid-row: auto;
   }
 
   .meter-track {

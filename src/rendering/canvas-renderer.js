@@ -156,6 +156,20 @@ export function renderGame(context, state, viewport, debugOverlay = false, place
     const bounds = getTileBounds(tile, state.level);
     const centerX = bounds.left + bounds.width / 2;
     const centerY = bounds.top + bounds.height / 2;
+    if (tile.geometryBlocked) {
+      context.fillStyle = "rgb(117 43 47 / 82%)";
+      context.fillRect(bounds.left + 5, bounds.top + 5, bounds.width - 10, bounds.height - 10);
+      context.strokeStyle = "#ffb08e";
+      context.lineWidth = 5;
+      context.beginPath();
+      context.moveTo(bounds.left + 20, bounds.top + 20);
+      context.lineTo(bounds.left + bounds.width - 20, bounds.top + bounds.height - 20);
+      context.moveTo(bounds.left + bounds.width - 20, bounds.top + 20);
+      context.lineTo(bounds.left + 20, bounds.top + bounds.height - 20);
+      context.stroke();
+      continue;
+    }
+
     const neighbors = getOrthogonalNeighbors(tile, state.tiles).filter(isRoutableTile);
     context.strokeStyle = tile.irrigation.connected ? "#65c7d0" : "#bc9860";
     context.lineWidth = 15;
@@ -230,7 +244,9 @@ export function renderGame(context, state, viewport, debugOverlay = false, place
         bounds.top + 27,
       );
       const diagnostic = tile.terrain === TERRAIN.IRRIGATION_CHANNEL
-        ? `LINK:${tile.irrigation.connected ? "ON" : "OFF"}`
+        ? tile.geometryBlocked
+          ? "LINK:GATE"
+          : `LINK:${tile.irrigation.connected ? "ON" : "OFF"}`
         : `CELL:${canPlantOnTile(tile) || canPlaceIrrigationChannel(tile) ? "OPEN" : "BLOCKED"}`;
       context.fillText(diagnostic, bounds.left + 5, bounds.top + 40);
     }
@@ -270,6 +286,43 @@ export function renderGame(context, state, viewport, debugOverlay = false, place
       context.setLineDash(placementPreview.keyboard ? [6, 4] : []);
       context.strokeRect(bounds.left + 2, bounds.top + 2, bounds.width - 4, bounds.height - 4);
       context.setLineDash([]);
+    }
+  }
+
+  const geometryShift = state.level.geometryShift;
+  const shiftRemainingMs = geometryShift === null
+    ? Infinity
+    : geometryShift.intervalMs - state.geometry.elapsedMs;
+  if (
+    geometryShift !== null
+    && shiftRemainingMs <= geometryShift.warningMs
+    && state.phase === GAME_PHASE.PLAYING
+  ) {
+    const nextPhase = geometryShift.phases[
+      (state.geometry.phaseIndex + 1) % geometryShift.phases.length
+    ];
+    for (const [row, column] of nextPhase.cells) {
+      const tile = state.tiles.find((candidate) => (
+        candidate.row === row && candidate.column === column
+      ));
+      if (!tile) {
+        continue;
+      }
+
+      const bounds = getTileBounds(tile, state.level);
+      context.fillStyle = "rgb(255 190 82 / 20%)";
+      context.fillRect(bounds.left + 2, bounds.top + 2, bounds.width - 4, bounds.height - 4);
+      context.strokeStyle = "#ffd166";
+      context.lineWidth = 4;
+      context.setLineDash([8, 5]);
+      context.strokeRect(bounds.left + 4, bounds.top + 4, bounds.width - 8, bounds.height - 8);
+      context.setLineDash([]);
+      if (tile.irrigation !== null) {
+        context.fillStyle = "#ffcf83";
+        context.font = "700 10px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.fillText("FLOW AT RISK", bounds.left + bounds.width / 2, bounds.top + bounds.height - 12);
+      }
     }
   }
 
