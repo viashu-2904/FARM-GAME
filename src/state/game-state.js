@@ -1,5 +1,12 @@
 import { CAMPAIGN_LEVELS, TERRAIN } from "../levels/campaign.js";
 import { recomputeIrrigationConnections } from "../simulation/placement.js";
+import {
+  canSelectCampaignLevel,
+  createInitialCampaignProgress,
+  recordCampaignScore,
+  recordCampaignWin,
+  validateCampaignProgress,
+} from "../persistence/campaign-progress.js";
 
 /**
  * @typedef {"MENU" | "PLAYING" | "PAUSED" | "LEVEL_WON" | "LEVEL_LOST" | "CAMPAIGN_COMPLETE"} GamePhase
@@ -14,33 +21,19 @@ import { recomputeIrrigationConnections } from "../simulation/placement.js";
  * @typedef {{ elapsedMs: number, count: number }} HazardState
  * @typedef {{ message: string, remainingMs: number }} GameFeedback
  * @typedef {{ kind: "won" | "lost" | "campaign-complete", reason: string | null, score: number }} Outcome
- * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "FEEDBACK"} GameStateEventType
- * @typedef {{ type: GameStateEventType, reason?: string, message?: string }} GameStateEvent
+ * @typedef {"START" | "PAUSE" | "RESUME" | "WIN" | "LOSE" | "ADVANCE" | "RETRY" | "RESTART" | "SELECT_LEVEL" | "FEEDBACK"} GameStateEventType
+ * @typedef {{ type: GameStateEventType, reason?: string, message?: string, levelIndex?: number }} GameStateEvent
  * @typedef {object} GameState
  * @property {GamePhase} phase
  * @property {number} levelIndex
- * @property {{
- *   id: string,
- *   name: string,
- *   description: string,
- *   rows: number,
- *   columns: number,
- *   terrainMap: TerrainType[][],
- *   durationMs: number,
- *   targetScore: number,
- *   startingWater: number,
- *   waterCapacity: number,
- *   startingSeeds: number,
- *   seedCapacity: number,
- *   irrigation: { setupCost: number, waterPerSecond: number },
- *   hazard: { intervalMs: number, waterLoss: number }
- * }} level
+ * @property {import("../levels/campaign.js").LevelConfig} level
  * @property {Tile[]} tiles
  * @property {WaterState} water
  * @property {{ available: number, capacity: number }} seeds
  * @property {TimerState} timer
  * @property {HazardState} hazards
  * @property {number} score
+ * @property {{ unlockedLevelIndex: number, bestScores: Record<string, number> }} campaignProgress
  * @property {Outcome | null} outcome
  * @property {GameFeedback | null} feedback
  */
@@ -54,7 +47,7 @@ export const GAME_PHASE = Object.freeze({
   CAMPAIGN_COMPLETE: "CAMPAIGN_COMPLETE",
 });
 
-function createLevelState(levelIndex, phase) {
+function createLevelState(levelIndex, phase, campaignProgress) {
   const level = CAMPAIGN_LEVELS[levelIndex];
   if (!level) {
     throw new RangeError(`Unknown campaign level index: ${levelIndex}`);
@@ -73,7 +66,7 @@ function createLevelState(levelIndex, phase) {
         irrigation: terrain === TERRAIN.IRRIGATION_CHANNEL
           ? {
             connected: false,
-            waterPerSecond: level.irrigation.waterPerSecond,
+            waterPerSecond: level.difficulty.channelWaterPerSecond,
             baseTerrain: TERRAIN.SOIL,
           }
           : null,
@@ -86,6 +79,7 @@ function createLevelState(levelIndex, phase) {
     phase,
     levelIndex,
     level,
+    campaignProgress,
     tiles: connectedTiles,
     water: {
       available: level.startingWater,
@@ -97,7 +91,7 @@ function createLevelState(levelIndex, phase) {
     },
     timer: {
       elapsedMs: 0,
-      remainingMs: level.durationMs,
+      remainingMs: level.timer.enabled ? level.timer.durationMs : 0,
     },
     hazards: {
       elapsedMs: 0,
@@ -109,8 +103,8 @@ function createLevelState(levelIndex, phase) {
   };
 }
 
-export function createInitialGameState() {
-  return createLevelState(0, GAME_PHASE.MENU);
+export function createInitialGameState(progress = createInitialCampaignProgress()) {
+  return createLevelState(0, GAME_PHASE.MENU, validateCampaignProgress(progress));
 }
 
 /**
@@ -135,18 +129,32 @@ export function transitionGameState(state, event) {
         ? { ...state, phase: GAME_PHASE.PLAYING }
         : state;
     case "WIN":
-      return state.phase === GAME_PHASE.PLAYING
-        ? {
-          ...state,
-          phase: GAME_PHASE.LEVEL_WON,
-          outcome: { kind: "won", reason: null, score: state.score },
-        }
-        : state;
+      if (
+        state.phase !== GAME_PHASE.PLAYING
+        || state.score < state.level.objective.targetScore
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        phase: GAME_PHASE.LEVEL_WON,
+        campaignProgress: recordCampaignWin(
+          state.campaignProgress,
+          state.levelIndex,
+          state.score,
+        ),
+        outcome: { kind: "won", reason: null, score: state.score },
+      };
     case "LOSE":
       return state.phase === GAME_PHASE.PLAYING
         ? {
           ...state,
           phase: GAME_PHASE.LEVEL_LOST,
+          campaignProgress: recordCampaignScore(
+            state.campaignProgress,
+            state.levelIndex,
+            state.score,
+          ),
           outcome: { kind: "lost", reason: event.reason || "unknown", score: state.score },
         }
         : state;
@@ -161,13 +169,34 @@ export function transitionGameState(state, event) {
           outcome: { kind: "campaign-complete", reason: null, score: state.score },
         };
       }
-      return createLevelState(state.levelIndex + 1, GAME_PHASE.PLAYING);
+      if (!canSelectCampaignLevel(state.campaignProgress, state.levelIndex + 1)) {
+        return state;
+      }
+      return createLevelState(
+        state.levelIndex + 1,
+        GAME_PHASE.PLAYING,
+        state.campaignProgress,
+      );
     case "RETRY":
       return state.phase === GAME_PHASE.LEVEL_LOST
-        ? createLevelState(state.levelIndex, GAME_PHASE.PLAYING)
+        && canSelectCampaignLevel(state.campaignProgress, state.levelIndex)
+        ? createLevelState(state.levelIndex, GAME_PHASE.PLAYING, state.campaignProgress)
         : state;
-    case "RESTART":
-      return createLevelState(state.phase === GAME_PHASE.CAMPAIGN_COMPLETE ? 0 : state.levelIndex, GAME_PHASE.PLAYING);
+    case "RESTART": {
+      const levelIndex = state.phase === GAME_PHASE.CAMPAIGN_COMPLETE ? 0 : state.levelIndex;
+      return canSelectCampaignLevel(state.campaignProgress, levelIndex)
+        ? createLevelState(levelIndex, GAME_PHASE.PLAYING, state.campaignProgress)
+        : state;
+    }
+    case "SELECT_LEVEL":
+      if (
+        ![GAME_PHASE.MENU, GAME_PHASE.LEVEL_WON, GAME_PHASE.LEVEL_LOST, GAME_PHASE.CAMPAIGN_COMPLETE].includes(state.phase)
+        || !Number.isInteger(event.levelIndex)
+        || !canSelectCampaignLevel(state.campaignProgress, event.levelIndex)
+      ) {
+        return state;
+      }
+      return createLevelState(event.levelIndex, GAME_PHASE.MENU, state.campaignProgress);
     case "FEEDBACK":
       return state.phase === GAME_PHASE.PLAYING
         ? {

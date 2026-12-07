@@ -36,30 +36,31 @@ export function updateHud(
   const selectedCrop = selectedCropId === null ? null : getCropDefinition(selectedCropId);
   const crops = state.tiles.filter((tile) => tile.crop !== null);
   const matureCrops = crops.filter((tile) => tile.crop.status === "mature").length;
-  const scoreRatio = state.level.targetScore > 0
-    ? Math.max(0, Math.min(1, state.score / state.level.targetScore))
+  const targetScore = state.level.objective.targetScore;
+  const scoreRatio = targetScore > 0
+    ? Math.max(0, Math.min(1, state.score / targetScore))
     : 0;
   const waterRatio = state.water.capacity > 0
     ? Math.max(0, Math.min(1, state.water.available / state.water.capacity))
     : 0;
-  const timerEnabled = state.level.durationMs > 0;
+  const timerEnabled = state.level.timer.enabled;
   const statusByPhase = {
     [GAME_PHASE.MENU]: `Ready to farm · ${state.level.name}`,
     [GAME_PHASE.PLAYING]: `Season underway · ${state.level.name}`,
     [GAME_PHASE.PAUSED]: "Paused · the timer, crops, and hazards are frozen.",
     [GAME_PHASE.LEVEL_WON]: `Level complete · ${state.score} points.`,
     [GAME_PHASE.LEVEL_LOST]: `Season ended · ${state.score} points.`,
-    [GAME_PHASE.CAMPAIGN_COMPLETE]: "All four levels complete. Start again for another season.",
+    [GAME_PHASE.CAMPAIGN_COMPLETE]: "Campaign complete. Replay any unlocked level or start again.",
   };
 
   elements.levelNumber.textContent = `${String(state.levelIndex + 1).padStart(2, "0")} / ${String(CAMPAIGN_LEVELS.length).padStart(2, "0")}`;
   elements.levelName.textContent = state.level.name;
-  elements.levelObjective.textContent = `${state.level.description} Goal: ${state.level.targetScore} points.`;
-  elements.scoreValue.textContent = `${state.score} / ${state.level.targetScore}`;
-  elements.scoreMeter.setAttribute("aria-valuemax", String(state.level.targetScore));
+  elements.levelObjective.textContent = `${state.level.description} ${state.level.objective.description}`;
+  elements.scoreValue.textContent = `${state.score} / ${targetScore}`;
+  elements.scoreMeter.setAttribute("aria-valuemax", String(targetScore));
   elements.scoreMeter.setAttribute(
     "aria-valuenow",
-    String(Math.max(0, Math.min(state.level.targetScore, state.score))),
+    String(Math.max(0, Math.min(targetScore, state.score))),
   );
   elements.scoreMeter.style.setProperty("--meter-fill", `${scoreRatio * 100}%`);
   elements.waterValue.textContent = `${state.water.available.toFixed(1)} / ${state.water.capacity}`;
@@ -68,7 +69,7 @@ export function updateHud(
   elements.waterMeter.style.setProperty("--meter-fill", `${waterRatio * 100}%`);
   elements.timerMetric.hidden = !timerEnabled;
   elements.timerMetric.dataset.urgent = String(
-    state.phase === GAME_PHASE.PLAYING && seconds <= 10,
+    timerEnabled && state.phase === GAME_PHASE.PLAYING && seconds <= 10,
   );
   elements.timerValue.textContent = formatTime(seconds);
   elements.cropCount.textContent = `${crops.length} planted · ${matureCrops} ripe`;
@@ -81,6 +82,20 @@ export function updateHud(
   );
   elements.selectedCrop.textContent = selectedCrop?.name || "None";
   elements.selectedTool.textContent = TOOL_LABELS[selectedTool] || "None";
+  for (const [index, option] of elements.levelOptions.entries()) {
+    const level = CAMPAIGN_LEVELS[index];
+    const unlocked = index <= state.campaignProgress.unlockedLevelIndex;
+    const bestScore = state.campaignProgress.bestScores[level.id];
+    option.value = level.id;
+    option.disabled = !unlocked;
+    option.textContent = `${String(index + 1).padStart(2, "0")} · ${level.name}${
+      unlocked
+        ? bestScore === undefined ? "" : ` · Best ${bestScore}`
+        : " · Locked"
+    }`;
+  }
+  elements.levelSelect.value = state.level.id;
+  elements.levelSelect.disabled = [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase);
 
   elements.primary.hidden = state.phase === GAME_PHASE.PLAYING;
   elements.primary.textContent = ({
@@ -109,8 +124,8 @@ export function updateHud(
     button.setAttribute("aria-pressed", String(button.dataset.tool === selectedTool));
   }
   const irrigationButton = elements.tools.find((button) => button.dataset.tool === "irrigate");
-  const setupCost = state.level.irrigation.setupCost;
-  const upkeep = state.level.irrigation.waterPerSecond;
+  const setupCost = state.level.difficulty.irrigationSetupCost;
+  const upkeep = state.level.difficulty.channelWaterPerSecond;
   elements.irrigationCost.textContent = `${setupCost} water · ${upkeep}/s upkeep`;
   irrigationButton.setAttribute(
     "aria-label",
@@ -144,7 +159,9 @@ export function updateHud(
     shortcutHint.textContent = String(shortcut);
 
     const available = isCropAvailable(definition.id, state.level.id);
-    const unlockLevel = CAMPAIGN_LEVELS.find((level) => definition.availableLevels.includes(level.id));
+    const unlockLevel = CAMPAIGN_LEVELS.find(
+      (level) => level.availableCrops.includes(definition.id),
+    );
     const seedLabel = definition.seedCost === 1 ? "seed" : "seeds";
     const details = available
       ? `${definition.seedCost} ${seedLabel} · ${definition.waterPerGrowthCycle.toFixed(1)} water/cycle · ${definition.growthDurationMs / 1000}s · ${definition.scoreValue} pts`

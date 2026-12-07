@@ -135,7 +135,7 @@ export function getIrrigationPlacementPlan(state, tileId, pattern = "single") {
     throw new RangeError(`Unknown irrigation pattern: ${pattern}`);
   }
 
-  const waterCost = tileIds.length * state.level.irrigation.setupCost;
+  const waterCost = tileIds.length * state.level.difficulty.irrigationSetupCost;
   const connected = pattern === "route" || getOrthogonalNeighbors(tile, state.tiles).some(
     (neighbor) => neighbor.terrain === TERRAIN.WATER_SOURCE
       || (
@@ -230,7 +230,7 @@ export function applyPlayerAction(state, action) {
           terrain: TERRAIN.IRRIGATION_CHANNEL,
           irrigation: {
             connected: false,
-            waterPerSecond: state.level.irrigation.waterPerSecond,
+            waterPerSecond: state.level.difficulty.channelWaterPerSecond,
             baseTerrain: candidate.terrain,
           },
         }
@@ -325,7 +325,7 @@ export function applyPlayerAction(state, action) {
       remainingMs: 2500,
     },
   };
-  return score >= state.level.targetScore
+  return score >= state.level.objective.targetScore
     ? transitionGameState(nextState, { type: "WIN" })
     : nextState;
 }
@@ -347,7 +347,9 @@ export function advanceSimulation(state, deltaMs) {
     return state;
   }
 
-  const elapsedMs = Math.min(deltaMs, state.timer.remainingMs);
+  const elapsedMs = state.level.timer.enabled
+    ? Math.min(deltaMs, state.timer.remainingMs)
+    : deltaMs;
   const irrigationUse = state.tiles.reduce(
     (total, tile) => total + (
       tile.irrigation !== null && tile.irrigation.connected
@@ -357,8 +359,10 @@ export function advanceSimulation(state, deltaMs) {
     0,
   );
   const hazardElapsedMs = state.hazards.elapsedMs + elapsedMs;
-  const hazardsThisStep = Math.floor(hazardElapsedMs / state.level.hazard.intervalMs);
-  const waterLostToHazards = hazardsThisStep * state.level.hazard.waterLoss;
+  const hazardsThisStep = Math.floor(
+    hazardElapsedMs / state.level.difficulty.hazardIntervalMs,
+  );
+  const waterLostToHazards = hazardsThisStep * state.level.difficulty.hazardWaterLoss;
   let waterAvailable = Math.max(
     0,
     state.water.available - irrigationUse - waterLostToHazards,
@@ -440,7 +444,9 @@ export function advanceSimulation(state, deltaMs) {
       },
     };
   });
-  const remainingMs = state.timer.remainingMs - elapsedMs;
+  const remainingMs = state.level.timer.enabled
+    ? state.timer.remainingMs - elapsedMs
+    : 0;
   const feedbackRemainingMs = state.feedback === null
     ? 0
     : state.feedback.remainingMs - elapsedMs;
@@ -453,7 +459,8 @@ export function advanceSimulation(state, deltaMs) {
       remainingMs,
     },
     hazards: {
-      elapsedMs: hazardElapsedMs - hazardsThisStep * state.level.hazard.intervalMs,
+      elapsedMs: hazardElapsedMs
+        - hazardsThisStep * state.level.difficulty.hazardIntervalMs,
       count: state.hazards.count + hazardsThisStep,
     },
     feedback: feedbackRemainingMs > 0
@@ -461,7 +468,7 @@ export function advanceSimulation(state, deltaMs) {
       : null,
   };
 
-  return remainingMs <= 0
+  return state.level.timer.enabled && remainingMs <= 0
     ? transitionGameState(nextState, { type: "LOSE", reason: "time" })
     : nextState;
 }

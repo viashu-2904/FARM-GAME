@@ -23,6 +23,15 @@
           <p class="level-kicker">LEVEL <span id="level-number">01 / 04</span></p>
           <h2 id="level-name">First Furrow</h2>
           <p id="level-objective" class="level-objective">Learn to plant, irrigate, and harvest.</p>
+          <label class="level-picker" for="level-select">
+            <span>Campaign level</span>
+            <select id="level-select" aria-label="Select an unlocked campaign level">
+              <option value="first-furrow">01 · First Furrow</option>
+              <option value="better-rows" disabled>02 · Better Rows · Locked</option>
+              <option value="waters-edge" disabled>03 · Water's Edge · Locked</option>
+              <option value="final-harvest" disabled>04 · Final Harvest · Locked</option>
+            </select>
+          </label>
         </div>
         <div class="hud-metrics">
           <div class="hud-metric">
@@ -182,6 +191,10 @@
             <section>
               <h3>Protect your crop</h3>
               <p>Crops can use stored moisture briefly, but drought eventually withers them. Adequate irrigation relieves drought stress. Harvested crops clear their plot; withered crops can be cleared without earning points.</p>
+            </section>
+            <section>
+              <h3>Campaign progress</h3>
+              <p>Winning unlocks the next level. Use the Campaign level picker between seasons to replay unlocked levels; it shows locked levels and your best score for each level.</p>
             </section>
           </div>
         </div>

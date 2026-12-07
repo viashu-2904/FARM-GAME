@@ -10,18 +10,14 @@ import { CAMPAIGN_LEVELS } from "./campaign.js";
  *   waterPerGrowthCycle: number,
  *   droughtToleranceMs: number,
  *   scoreValue: number,
- *   availableLevels: string[],
  *   visualStages: CropVisualStage[]
  * }} CropDefinition
  */
-
-const LEVEL_IDS = Object.freeze(CAMPAIGN_LEVELS.map((level) => level.id));
 
 /** @param {CropDefinition} definition */
 function defineCrop(definition) {
   return Object.freeze({
     ...definition,
-    availableLevels: Object.freeze([...definition.availableLevels]),
     visualStages: Object.freeze(
       definition.visualStages.map((stage) => Object.freeze(stage)),
     ),
@@ -39,7 +35,6 @@ export const CROP_DEFINITIONS = Object.freeze({
     waterPerGrowthCycle: 0.5,
     droughtToleranceMs: 500,
     scoreValue: 8,
-    availableLevels: LEVEL_IDS,
     visualStages: [
       { threshold: 0, name: "Sprout", radius: 8, leafCount: 2, leafColor: "#a9ce71", produceColor: "#e2d9a8" },
       { threshold: 0.45, name: "Rooting", radius: 12, leafCount: 4, leafColor: "#83b35b", produceColor: "#d8d9a2" },
@@ -54,7 +49,6 @@ export const CROP_DEFINITIONS = Object.freeze({
     waterPerGrowthCycle: 1.5,
     droughtToleranceMs: 2500,
     scoreValue: 14,
-    availableLevels: LEVEL_IDS,
     visualStages: [
       { threshold: 0, name: "Sprout", radius: 8, leafCount: 2, leafColor: "#9bc66c", produceColor: "#b98958" },
       { threshold: 0.4, name: "Vining", radius: 13, leafCount: 4, leafColor: "#75aa58", produceColor: "#7f9d55" },
@@ -69,7 +63,6 @@ export const CROP_DEFINITIONS = Object.freeze({
     waterPerGrowthCycle: 4,
     droughtToleranceMs: 6000,
     scoreValue: 30,
-    availableLevels: LEVEL_IDS.slice(1),
     visualStages: [
       { threshold: 0, name: "Sprout", radius: 9, leafCount: 2, leafColor: "#78a568", produceColor: "#96b36d" },
       { threshold: 0.4, name: "Vining", radius: 14, leafCount: 4, leafColor: "#54864d", produceColor: "#9cbe63" },
@@ -88,7 +81,8 @@ export function getCropDefinition(cropId) {
 /** @param {string | null} cropId */
 export function isCropAvailable(cropId, levelId) {
   const definition = getCropDefinition(cropId);
-  return definition !== null && definition.availableLevels.includes(levelId);
+  const level = CAMPAIGN_LEVELS.find((candidate) => candidate.id === levelId);
+  return definition !== null && level?.availableCrops.includes(cropId) === true;
 }
 
 /**

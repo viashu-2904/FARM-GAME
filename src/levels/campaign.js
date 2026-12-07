@@ -1,19 +1,29 @@
 /**
- * @typedef {object} LevelConfig
- * @property {string} id
- * @property {string} name
- * @property {string} description
- * @property {number} rows
- * @property {number} columns
- * @property {number} durationMs
- * @property {number} targetScore
- * @property {number} startingWater
- * @property {number} waterCapacity
- * @property {number} startingSeeds
- * @property {number} seedCapacity
- * @property {string[][]} terrainMap
- * @property {{ setupCost: number, waterPerSecond: number }} irrigation
- * @property {{ intervalMs: number, waterLoss: number }} hazard
+ * @typedef {{
+ *   id: string,
+ *   name: string,
+ *   description: string,
+ *   rows: number,
+ *   columns: number,
+ *   grid: readonly string[],
+ *   terrainMap: readonly (readonly string[])[],
+ *   waterSource: { row: number, column: number },
+ *   startingWater: number,
+ *   waterCapacity: number,
+ *   startingSeeds: number,
+ *   seedCapacity: number,
+ *   availableCrops: readonly string[],
+ *   objective: { type: "harvest-score", targetScore: number, description: string },
+ *   timer: { enabled: boolean, durationMs: number },
+ *   geometryHazards: readonly { kind: string, terrain: string, cells: readonly (readonly [number, number])[], description: string }[],
+ *   difficulty: {
+ *     label: string,
+ *     irrigationSetupCost: number,
+ *     channelWaterPerSecond: number,
+ *     hazardIntervalMs: number,
+ *     hazardWaterLoss: number
+ *   }
+ * }} LevelConfig
  */
 
 export const TERRAIN = Object.freeze({
@@ -26,79 +36,235 @@ export const TERRAIN = Object.freeze({
   OBSTACLE: "obstacle",
 });
 
-const STARTING_TERRAIN = Object.freeze([
-  Object.freeze([
-    TERRAIN.BOUNDARY,
-    TERRAIN.BOUNDARY,
-    TERRAIN.BOUNDARY,
-    TERRAIN.BOUNDARY,
-    TERRAIN.BOUNDARY,
-    TERRAIN.BOUNDARY,
-  ]),
-  Object.freeze([
-    TERRAIN.WATER_SOURCE,
-    TERRAIN.IRRIGATION_CHANNEL,
-    TERRAIN.FERTILE_SOIL,
-    TERRAIN.OBSTACLE,
-    TERRAIN.SOIL,
-    TERRAIN.BOUNDARY,
-  ]),
-  Object.freeze([
-    TERRAIN.BOUNDARY,
-    TERRAIN.SOIL,
-    TERRAIN.FERTILE_SOIL,
-    TERRAIN.DRY,
-    TERRAIN.SOIL,
-    TERRAIN.BOUNDARY,
-  ]),
-  Object.freeze([
-    TERRAIN.BOUNDARY,
-    TERRAIN.SOIL,
-    TERRAIN.FERTILE_SOIL,
-    TERRAIN.SOIL,
-    TERRAIN.SOIL,
-    TERRAIN.BOUNDARY,
-  ]),
-]);
+const TERRAIN_BY_SYMBOL = Object.freeze({
+  ".": TERRAIN.SOIL,
+  "+": TERRAIN.FERTILE_SOIL,
+  "~": TERRAIN.DRY,
+  S: TERRAIN.WATER_SOURCE,
+  C: TERRAIN.IRRIGATION_CHANNEL,
+  "#": TERRAIN.BOUNDARY,
+  X: TERRAIN.OBSTACLE,
+});
 
-function createLevel(
-  id,
-  name,
-  description,
-  durationMs,
-  targetScore,
-  hazardIntervalMs,
-  hazardWaterLoss,
-  startingSeeds,
-) {
+function defineLevel(config) {
+  const { grid, waterSource, geometryHazards } = config;
+  const columns = grid[0]?.length || 0;
+  if (
+    grid.length === 0
+    || columns === 0
+    || grid.some((row) => row.length !== columns)
+  ) {
+    throw new TypeError(`Level ${config.id} must define a non-empty rectangular grid.`);
+  }
+
+  const terrainMap = grid.map((row, rowIndex) => [...row].map((symbol, columnIndex) => {
+    const terrain = TERRAIN_BY_SYMBOL[symbol];
+    if (!terrain) {
+      throw new TypeError(`Unknown terrain symbol "${symbol}" in ${config.id} at ${rowIndex},${columnIndex}.`);
+    }
+    return terrain;
+  }));
+  const sourceCells = [];
+  terrainMap.forEach((row, rowIndex) => row.forEach((terrain, columnIndex) => {
+    if (terrain === TERRAIN.WATER_SOURCE) {
+      sourceCells.push({ row: rowIndex, column: columnIndex });
+    }
+  }));
+  if (
+    sourceCells.length !== 1
+    || sourceCells[0].row !== waterSource.row
+    || sourceCells[0].column !== waterSource.column
+  ) {
+    throw new TypeError(`Level ${config.id} must mark its single water source in the grid.`);
+  }
+
+  for (const hazard of geometryHazards) {
+    for (const [row, column] of hazard.cells) {
+      if (terrainMap[row]?.[column] !== hazard.terrain) {
+        throw new TypeError(`Geometry hazard in ${config.id} does not match terrain at ${row},${column}.`);
+      }
+    }
+  }
+
   return Object.freeze({
-    id,
-    name,
-    description,
-    rows: 4,
-    columns: 6,
-    terrainMap: STARTING_TERRAIN,
-    durationMs,
-    targetScore,
-    startingWater: 20,
-    waterCapacity: 20,
-    startingSeeds,
-    seedCapacity: startingSeeds,
-    irrigation: Object.freeze({
-      setupCost: 2,
-      waterPerSecond: 0.1,
-    }),
-    hazard: Object.freeze({
-      intervalMs: hazardIntervalMs,
-      waterLoss: hazardWaterLoss,
-    }),
+    ...config,
+    rows: grid.length,
+    columns,
+    grid: Object.freeze([...grid]),
+    terrainMap: Object.freeze(terrainMap.map((row) => Object.freeze(row))),
+    waterSource: Object.freeze({ ...waterSource }),
+    availableCrops: Object.freeze([...config.availableCrops]),
+    objective: Object.freeze({ ...config.objective }),
+    timer: Object.freeze({ ...config.timer }),
+    geometryHazards: Object.freeze(geometryHazards.map((hazard) => Object.freeze({
+      ...hazard,
+      cells: Object.freeze(hazard.cells.map((cell) => Object.freeze([...cell]))),
+    }))),
+    difficulty: Object.freeze({ ...config.difficulty }),
   });
 }
 
 /** @type {ReadonlyArray<Readonly<LevelConfig>>} */
 export const CAMPAIGN_LEVELS = Object.freeze([
-  createLevel("first-furrow", "First Furrow", "Learn to plant, irrigate, and harvest.", 60000, 20, 10000, 1, 8),
-  createLevel("better-rows", "Better Rows", "Plan a larger harvest with less time.", 55000, 30, 9000, 1, 10),
-  createLevel("waters-edge", "Water's Edge", "Keep crops growing through dry spells.", 50000, 40, 8000, 2, 12),
-  createLevel("final-harvest", "Final Harvest", "Complete the campaign under pressure.", 45000, 50, 7000, 2, 14),
+  defineLevel({
+    id: "first-furrow",
+    name: "First Furrow",
+    description: "Learn to plant, irrigate, and harvest.",
+    grid: [
+      "######",
+      "SC+X.#",
+      "#.+~.#",
+      "#.++.#",
+    ],
+    waterSource: { row: 1, column: 0 },
+    startingWater: 24,
+    waterCapacity: 24,
+    startingSeeds: 8,
+    seedCapacity: 8,
+    availableCrops: ["turnip", "bean"],
+    objective: {
+      type: "harvest-score",
+      targetScore: 16,
+      description: "Harvest crops worth 16 points.",
+    },
+    timer: { enabled: true, durationMs: 60000 },
+    geometryHazards: [
+      {
+        kind: "boulder",
+        terrain: TERRAIN.OBSTACLE,
+        cells: [[1, 3]],
+        description: "A central boulder blocks direct channel placement.",
+      },
+      {
+        kind: "dry-patch",
+        terrain: TERRAIN.DRY,
+        cells: [[2, 3]],
+        description: "Dry ground cannot carry an irrigation channel.",
+      },
+    ],
+    difficulty: {
+      label: "Gentle",
+      irrigationSetupCost: 2,
+      channelWaterPerSecond: 0.1,
+      hazardIntervalMs: 15000,
+      hazardWaterLoss: 1,
+    },
+  }),
+  defineLevel({
+    id: "better-rows",
+    name: "Better Rows",
+    description: "Route through a broken stone wall to reach the eastern beds.",
+    grid: [
+      "#######",
+      "SC+X..#",
+      "#.+..+#",
+      "#..X+.#",
+      "#.++..#",
+    ],
+    waterSource: { row: 1, column: 0 },
+    startingWater: 24,
+    waterCapacity: 24,
+    startingSeeds: 10,
+    seedCapacity: 10,
+    availableCrops: ["turnip", "bean", "melon"],
+    objective: {
+      type: "harvest-score",
+      targetScore: 30,
+      description: "Harvest crops worth 30 points; the eastern bed rewards a planned route.",
+    },
+    timer: { enabled: true, durationMs: 65000 },
+    geometryHazards: [
+      {
+        kind: "broken-wall",
+        terrain: TERRAIN.OBSTACLE,
+        cells: [[1, 3], [3, 3]],
+        description: "The wall leaves one central passage between the beds.",
+      },
+    ],
+    difficulty: {
+      label: "Routing",
+      irrigationSetupCost: 2,
+      channelWaterPerSecond: 0.12,
+      hazardIntervalMs: 11000,
+      hazardWaterLoss: 1,
+    },
+  }),
+  defineLevel({
+    id: "waters-edge",
+    name: "Water's Edge",
+    description: "Cross a dry ridge through its single fertile gap.",
+    grid: [
+      "#######",
+      "#..~..S",
+      "#.+~.+C",
+      "#.+...#",
+      "###...#",
+    ],
+    waterSource: { row: 1, column: 6 },
+    startingWater: 28,
+    waterCapacity: 28,
+    startingSeeds: 9,
+    seedCapacity: 9,
+    availableCrops: ["turnip", "bean"],
+    objective: {
+      type: "harvest-score",
+      targetScore: 28,
+      description: "Harvest 28 points using water carefully across the dry ridge.",
+    },
+    timer: { enabled: false, durationMs: 0 },
+    geometryHazards: [
+      {
+        kind: "dry-ridge",
+        terrain: TERRAIN.DRY,
+        cells: [[1, 3], [2, 3]],
+        description: "The dry ridge blocks irrigation; route around it through the southern gap.",
+      },
+    ],
+    difficulty: {
+      label: "Water discipline",
+      irrigationSetupCost: 2.5,
+      channelWaterPerSecond: 0.15,
+      hazardIntervalMs: 9000,
+      hazardWaterLoss: 2,
+    },
+  }),
+  defineLevel({
+    id: "final-harvest",
+    name: "Final Harvest",
+    description: "Beat the clock and water levy in a narrow field maze.",
+    grid: [
+      "#######",
+      "SCX..+#",
+      ".#...+#",
+      ".#X#.+#",
+      "....+.#",
+    ],
+    waterSource: { row: 1, column: 0 },
+    startingWater: 30,
+    waterCapacity: 30,
+    startingSeeds: 12,
+    seedCapacity: 12,
+    availableCrops: ["turnip", "bean", "melon"],
+    objective: {
+      type: "harvest-score",
+      targetScore: 50,
+      description: "Harvest 50 points before time and water run out.",
+    },
+    timer: { enabled: true, durationMs: 55000 },
+    geometryHazards: [
+      {
+        kind: "maze-rocks",
+        terrain: TERRAIN.OBSTACLE,
+        cells: [[1, 2], [3, 2]],
+        description: "Rock barriers funnel irrigation through the lower corridor.",
+      },
+    ],
+    difficulty: {
+      label: "Final challenge",
+      irrigationSetupCost: 2.5,
+      channelWaterPerSecond: 0.2,
+      hazardIntervalMs: 7000,
+      hazardWaterLoss: 2,
+    },
+  }),
 ]);

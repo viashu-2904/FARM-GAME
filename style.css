@@ -128,6 +128,32 @@ h1 {
   line-height: 1.2;
 }
 
+.level-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  color: #c4cdbd;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.level-picker select {
+  min-width: 0;
+  padding: 0.22rem 0.35rem;
+  border: 1px solid #75896a;
+  border-radius: 0.35rem;
+  background: #19271e;
+  color: #fbf8e9;
+  font: inherit;
+}
+
+.level-picker select:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
 .hud-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -594,6 +620,12 @@ button:disabled {
     margin: 0.1rem 0 0;
   }
 
+  .level-picker {
+    grid-column: 1 / -1;
+    max-width: 24rem;
+    margin-top: 0;
+  }
+
   .hud-metric:first-child {
     border-left: 0;
   }
@@ -638,6 +670,10 @@ button:disabled {
     font-size: 0.62rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .level-picker {
+    font-size: 0.58rem;
   }
 
   .hud-metric {

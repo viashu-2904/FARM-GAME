@@ -5,6 +5,7 @@ import {
   getCropVisualStage,
   isCropAvailable,
 } from "../src/levels/crops.js";
+import { CAMPAIGN_LEVELS } from "../src/levels/campaign.js";
 import {
   applyPlayerAction,
   advanceSimulation,
@@ -16,6 +17,7 @@ import { createInitialGameState, transitionGameState } from "../src/state/game-s
 function startLevel(index = 0) {
   let state = transitionGameState(createInitialGameState(), { type: "START" });
   for (let levelIndex = 0; levelIndex < index; levelIndex += 1) {
+    state = { ...state, score: state.level.objective.targetScore };
     state = transitionGameState(state, { type: "WIN" });
     state = transitionGameState(state, { type: "ADVANCE" });
   }
@@ -41,7 +43,7 @@ test("crop definitions provide distinct costs, growth, water, drought, yield, st
     assert.ok(crop.droughtToleranceMs >= 0);
     assert.ok(crop.seedCost > 0);
     assert.ok(crop.scoreValue > 0);
-    assert.ok(crop.availableLevels.length > 0);
+    assert.ok(CAMPAIGN_LEVELS.some((level) => level.availableCrops.includes(crop.id)));
     assert.equal(getCropVisualStage(crop, 0), crop.visualStages[0]);
   }
 
@@ -160,7 +162,7 @@ test("each irrigated crop consumes its own configured full-cycle water amount", 
     });
     state = advance(state, definition.growthDurationMs);
 
-    const channelUpkeep = state.level.irrigation.waterPerSecond
+    const channelUpkeep = state.level.difficulty.channelWaterPerSecond
       * definition.growthDurationMs / 1000;
     assert.ok(Math.abs(
       state.water.available

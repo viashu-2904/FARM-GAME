@@ -27,7 +27,7 @@ test("every campaign level defines a finite starting water budget and capacity",
 
 test("placing a channel spends its setup cost once and rejects unaffordable placement", () => {
   const initial = startLevel();
-  const setupCost = initial.level.irrigation.setupCost;
+  const setupCost = initial.level.difficulty.irrigationSetupCost;
   const placed = applyPlayerAction(initial, {
     type: "IRRIGATE",
     tileId: "tile-2-2",
@@ -61,7 +61,7 @@ test("placing a channel spends its setup cost once and rejects unaffordable plac
 
 test("exact affordability spends water to zero without allowing a negative balance", () => {
   const state = startLevel();
-  const setupCost = state.level.irrigation.setupCost;
+  const setupCost = state.level.difficulty.irrigationSetupCost;
   const exactlyAffordable = {
     ...state,
     water: { ...state.water, available: setupCost },
@@ -85,8 +85,8 @@ test("irrigation upkeep and a fully irrigated crop consume their defined cycle c
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
   state = simulate(state, 3000);
 
-  const expectedWater = 20
-    - state.level.irrigation.waterPerSecond * 3
+  const expectedWater = state.level.startingWater
+    - state.level.difficulty.channelWaterPerSecond * 3
     - 0.5;
   assert.ok(Math.abs(state.water.available - expectedWater) < 1e-8);
   assert.ok(state.water.available >= 0);

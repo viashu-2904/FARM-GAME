@@ -29,15 +29,15 @@ JSDoc typedefs as their documented JavaScript data contract:
 | `src/state/game-state.js` | Documented state, tile/crop/resource types, and centralized phase transitions |
 | `src/simulation/rules.js` | Player action rules and deterministic timer, growth, water, and hazard updates |
 | `src/simulation/placement.js` | Placement eligibility, orthogonal irrigation routing, and crop connectivity |
-| `src/levels/campaign.js` | Four provisional level configurations and objectives |
-| `src/levels/crops.js` | Data-driven crop costs, growth, water/drought rules, visual stages, and level availability |
+| `src/levels/campaign.js` | Validated four-level registry: grids, sources, crops, objectives, timers, geometry hazards, and difficulty |
+| `src/levels/crops.js` | Data-driven crop costs, growth, water/drought rules, and visual stages |
 | `src/rendering/board-layout.js` | Logical grid geometry, bounds, and grid/canvas coordinate conversion |
 | `src/rendering/canvas-renderer.js` | Read-only Canvas rendering from current game state |
 | `src/rendering/fit-canvas.js` | Uniform viewport fit calculation |
 | `src/input/controls.js` | Screen/grid conversion, pointer-to-tile mapping, and tool action creation |
 | `src/ui/hud.js` | State-driven level, resource, crop, selection, and control displays |
 | `src/audio/audio.js` | User-enabled synthesized action cues via the Web Audio API |
-| `src/persistence/save-store.js` | Future boundary for versioned progress/settings |
+| `src/persistence/campaign-progress.js` | Versioned local progress validation, unlocks, and best scores |
 
 Simulation is independent of Canvas, DOM, input, and browser storage. The
 50ms fixed step is fed by a bounded animation-frame accumulator. Only the
@@ -49,6 +49,14 @@ and current crop/tool selection visible around the board. Crop and tool buttons,
 pause/resume, restart, sound, and the field guide are wired to game actions.
 The sound toggle opts into short synthesized effects; the help dialog documents
 mouse, touch, keyboard, irrigation, and crop rules.
+
+The campaign registry gives each level an independent grid, water source and
+budget, crop list, harvest-score objective, timer policy, geometry hazards, and
+difficulty tuning. Obstacles and dry terrain in the grid create level-specific
+routing constraints. A successful objective unlocks the following level;
+level selection is disabled during an active or paused season, while unlocked
+levels remain replayable from the picker. Best scores and the highest unlocked
+level are retained in versioned local storage.
 
 Pointer input uses primary `pointerdown` events, with touch's default follow-up
 behavior prevented; it does not register parallel click/touch handlers. With
@@ -68,9 +76,10 @@ Press **D** or use the debug toggle to inspect cell coordinates, placement
 eligibility, occupancy, and channel connectivity.
 
 The crop palette shows seed cost, water use per full growth cycle, and yield.
-Crop definitions supply growth time, drought tolerance, visual stages, score,
-and level availability. Each crop moves through planted, growing, mature, and
-withered states. Irrigated growth consumes water in proportion to progress;
+Crop definitions supply growth time, drought tolerance, visual stages, and
+score; each level registry entry supplies crop availability. Each crop moves
+through planted, growing, mature, and withered states. Irrigated growth
+consumes water in proportion to progress;
 stored moisture supports growth for the crop's drought tolerance, after which
 the crop withers and cannot yield. Any unmet irrigation demand draws on that
 moisture and adds drought stress; sufficient irrigation resets the stress.
@@ -78,7 +87,7 @@ Mature crops are outlined and marked ripe; clicking one or using the Harvest
 tool awards its defined score and clears the tile. The Harvest tool clears a
 withered crop without a yield. Hovering a crop shows its lifecycle and water
 status in the instruction region. The starting seed stock limits planting,
-and locked crops are disabled until their first available level. Mouse/touch
+and crops unavailable in the selected level are disabled. Mouse/touch
 selects and plants crops; keyboard users can navigate buttons with Tab/arrow
 keys, focus the board, move with arrows, and act with **Enter**. Pressing the
 selected crop's shortcut again deselects it.
@@ -165,10 +174,11 @@ campaign pair.
 - [x] Add single-tile and shortest connected-route irrigation patterns, full path previews, and explicit no-refund channel removal.
 - [x] Add crop lifecycle states, drought failure, mature harvesting, withered-crop clearing, and visible water-status feedback.
 - [x] Add primary pointer/touch handling, board keyboard controls, documented shortcuts, and restart confirmation.
+- [x] Define four distinct level configurations, gate level selection by wins, support replay, and persist best scores.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.
-- [ ] Tune and complete the campaign gameplay from the supplied briefs.
+- [ ] Confirm original Level 1/2 briefs and tune the provisional campaign objectives against them.
 
 ## Assumptions
 

@@ -136,7 +136,9 @@ test("route preview matches atomic placement and connects adjacent crops", () =>
   const dryCrop = dryStep.tiles.find((tile) => tile.id === "tile-1-4").crop;
   assert.equal(dryCrop.droughtMs, 50);
   assert.ok(Math.abs(
-    dryStep.water.available - (state.water.available - state.level.irrigation.waterPerSecond * 0.05),
+    dryStep.water.available - (
+      state.water.available - state.level.difficulty.channelWaterPerSecond * 0.05
+    ),
   ) < 1e-8);
 
   const plan = getIrrigationPlacementPlan(state, "tile-2-4", "route");
@@ -146,7 +148,10 @@ test("route preview matches atomic placement and connects adjacent crops", () =>
     plan,
   );
   assert.ok(plan.tileIds.length > 1);
-  assert.equal(plan.waterCost, plan.tileIds.length * state.level.irrigation.setupCost);
+  assert.equal(
+    plan.waterCost,
+    plan.tileIds.length * state.level.difficulty.irrigationSetupCost,
+  );
   assert.equal(plan.tileIds.includes("tile-1-3"), false);
 
   const shortOnWater = {

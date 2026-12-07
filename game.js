@@ -2,6 +2,7 @@ import { getTileAtPointer, createTileAction } from "./src/input/controls.js";
 import { renderGame } from "./src/rendering/canvas-renderer.js";
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from "./src/rendering/board-layout.js";
 import { fitCanvasToViewport } from "./src/rendering/fit-canvas.js";
+import { CAMPAIGN_LEVELS } from "./src/levels/campaign.js";
 import {
   advanceSimulation,
   applyPlayerAction,
@@ -16,6 +17,10 @@ import {
 } from "./src/levels/crops.js";
 import { createInitialGameState, GAME_PHASE, transitionGameState } from "./src/state/game-state.js";
 import { updateHud } from "./src/ui/hud.js";
+import {
+  loadCampaignProgress,
+  saveCampaignProgress,
+} from "./src/persistence/campaign-progress.js";
 import {
   isSoundAvailable,
   playSound,
@@ -33,6 +38,8 @@ const elements = {
   levelNumber: document.querySelector("#level-number"),
   levelName: document.querySelector("#level-name"),
   levelObjective: document.querySelector("#level-objective"),
+  levelSelect: document.querySelector("#level-select"),
+  levelOptions: [...document.querySelectorAll("#level-select option")],
   scoreValue: document.querySelector("#score-value"),
   scoreMeter: document.querySelector("#score-meter"),
   waterValue: document.querySelector("#water-value"),
@@ -67,6 +74,7 @@ if (
   || !context
   || Object.values(elements).some((element) => element === null)
   || !elements.tools.some((button) => button.dataset.tool === "irrigate")
+  || elements.levelOptions.length !== CAMPAIGN_LEVELS.length
   || elements.irrigationPatternButtons.length !== 2
   || elements.crops.length !== Object.keys(CROP_DEFINITIONS).length
   || elements.crops.some((button) => (
@@ -81,7 +89,8 @@ if (
 
 const eventController = new AbortController();
 const resizeObserver = new ResizeObserver(resizeCanvas);
-let state = createInitialGameState();
+const storedProgress = loadCampaignProgress();
+let state = createInitialGameState(storedProgress.progress);
 let selectedTool = "plant";
 let irrigationPattern = "single";
 let selectedCropId = DEFAULT_CROP_ID;
@@ -97,6 +106,7 @@ let debugOverlay = false;
 let soundEnabled = false;
 const soundAvailable = isSoundAvailable();
 let systemMessage = "";
+let persistenceMessage = storedProgress.error || "";
 
 function refreshHud() {
   const placementPreview = getPlacementPreview();
@@ -128,6 +138,7 @@ function refreshHud() {
     matureCount,
     soundEnabled,
     systemMessage,
+    persistenceMessage,
   ].join("|");
   if (signature === lastHudSignature) {
     return;
@@ -145,7 +156,7 @@ function refreshHud() {
     cropStatusMessage,
     soundEnabled,
     soundAvailable,
-    systemMessage,
+    [systemMessage, persistenceMessage].filter(Boolean).join(" "),
   );
 }
 
@@ -156,7 +167,22 @@ function setGameState(nextState) {
 
   const phaseChanged = state.phase !== nextState.phase;
   const levelChanged = state.levelIndex !== nextState.levelIndex;
+  if (nextState.campaignProgress !== state.campaignProgress) {
+    try {
+      saveCampaignProgress(nextState.campaignProgress);
+      persistenceMessage = "";
+    } catch (error) {
+      persistenceMessage = `Campaign progress could not be saved: ${error.message}`;
+    }
+  }
   state = nextState;
+  if (levelChanged) {
+    selectedTool = "plant";
+    irrigationPattern = "single";
+    previewTileId = null;
+    keyboardCursor = { row: 2, column: 1 };
+    keyboardCursorActive = false;
+  }
   if (levelChanged && !isCropAvailable(selectedCropId, state.level.id)) {
     selectedCropId = DEFAULT_CROP_ID;
   }
@@ -314,6 +340,23 @@ function closeDialogOnEscape(event) {
     event.currentTarget.close();
   }
 }
+
+elements.levelSelect.addEventListener("change", () => {
+  const levelIndex = CAMPAIGN_LEVELS.findIndex(
+    (level) => level.id === elements.levelSelect.value,
+  );
+  const nextState = transitionGameState(state, {
+    type: "SELECT_LEVEL",
+    levelIndex,
+  });
+  if (nextState === state) {
+    systemMessage = "That level is locked or cannot be selected during this season.";
+    refreshHud();
+    return;
+  }
+  systemMessage = "";
+  setGameState(nextState);
+}, { signal: eventController.signal });
 
 function handlePointerDown(event) {
   if (

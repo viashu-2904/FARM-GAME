@@ -27,6 +27,12 @@ function createButton(dataset = {}, children = {}) {
 }
 
 function createHudElements() {
+  const levelOptions = CAMPAIGN_LEVELS.map(() => ({
+    value: "",
+    disabled: false,
+    textContent: "",
+  }));
+  const levelSelect = { value: "", disabled: false };
   const irrigationPatternButtons = ["single", "route"].map((irrigationPattern) => (
     createButton({ irrigationPattern })
   ));
@@ -45,6 +51,8 @@ function createHudElements() {
     levelNumber: { textContent: "" },
     levelName: { textContent: "" },
     levelObjective: { textContent: "" },
+    levelSelect,
+    levelOptions,
     scoreValue: { textContent: "" },
     scoreMeter: createButton(),
     waterValue: { textContent: "" },
@@ -82,9 +90,11 @@ test("water balance remains visible in every HUD phase and channel costs are sho
 
   for (const phase of Object.values(GAME_PHASE)) {
     updateHud({ ...state, phase }, "irrigate", "turnip", "single", elements, false, null);
-    assert.equal(elements.waterValue.textContent, "12.3 / 20");
+    assert.equal(elements.waterValue.textContent, "12.3 / 24");
     assert.equal(elements.waterMeter.getAttribute("aria-valuenow"), "12.3");
   }
+  assert.equal(elements.levelOptions[0].disabled, false);
+  assert.equal(elements.levelOptions[1].disabled, true);
 
   updateHud(
     { ...state, phase: GAME_PHASE.PLAYING },
@@ -125,6 +135,10 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
     phase: GAME_PHASE.PLAYING,
     levelIndex: 1,
     level: CAMPAIGN_LEVELS[1],
+    campaignProgress: {
+      unlockedLevelIndex: 1,
+      bestScores: { "first-furrow": 20, "better-rows": 34 },
+    },
     tiles,
     score: 14,
     timer: { ...baseState.timer, remainingMs: 42000 },
@@ -135,10 +149,14 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
 
   assert.equal(elements.levelNumber.textContent, "02 / 04");
   assert.equal(elements.levelName.textContent, "Better Rows");
-  assert.match(elements.levelObjective.textContent, /Goal: 30 points/);
+  assert.match(elements.levelObjective.textContent, /Harvest crops worth 30 points/);
   assert.equal(elements.scoreValue.textContent, "14 / 30");
   assert.equal(elements.scoreMeter.getAttribute("aria-valuenow"), "14");
-  assert.equal(elements.waterValue.textContent, "5.0 / 20");
+  assert.equal(elements.waterValue.textContent, "5.0 / 24");
+  assert.equal(elements.levelSelect.value, "better-rows");
+  assert.equal(elements.levelSelect.disabled, true);
+  assert.match(elements.levelOptions[1].textContent, /Best 34/);
+  assert.equal(elements.levelOptions[2].disabled, true);
   assert.equal(elements.timerMetric.hidden, false);
   assert.equal(elements.timerValue.textContent, "00:42");
   assert.equal(elements.cropCount.textContent, "3 planted · 1 ripe");
@@ -154,7 +172,7 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
   assert.equal(elements.sound.disabled, true);
   assert.equal(elements.sound.textContent, "Sound unavailable");
   updateHud(
-    { ...state, level: { ...state.level, durationMs: 0 } },
+    { ...state, level: { ...state.level, timer: { enabled: false, durationMs: 0 } } },
     "harvest",
     "bean",
     "single",

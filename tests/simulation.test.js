@@ -19,15 +19,23 @@ function runFixedSteps(state, durationMs) {
 test("fixed simulation steps advance timer, crop growth, and hazards deterministically", () => {
   let state = startLevel();
   state = applyPlayerAction(state, { type: "PLANT", tileId: "tile-2-1" });
-  state = runFixedSteps(state, 10000);
+  state = runFixedSteps(state, state.level.difficulty.hazardIntervalMs);
 
-  assert.equal(state.timer.elapsedMs, 10000);
-  assert.equal(state.timer.remainingMs, state.level.durationMs - 10000);
+  assert.equal(state.timer.elapsedMs, state.level.difficulty.hazardIntervalMs);
+  assert.equal(
+    state.timer.remainingMs,
+    state.level.timer.durationMs - state.level.difficulty.hazardIntervalMs,
+  );
   assert.equal(state.hazards.count, 1);
   assert.equal(state.hazards.elapsedMs, 0);
   const crop = state.tiles.find((tile) => tile.id === "tile-2-1").crop;
   assert.equal(crop.growthMs, CROP_DEFINITIONS[crop.type].growthDurationMs);
-  assert.ok(Math.abs(state.water.available - 17.5) < 1e-8);
+  const expectedWater = state.level.startingWater
+    - state.level.difficulty.channelWaterPerSecond
+      * state.level.difficulty.hazardIntervalMs / 1000
+    - state.level.difficulty.hazardWaterLoss
+    - CROP_DEFINITIONS[crop.type].waterPerGrowthCycle;
+  assert.ok(Math.abs(state.water.available - expectedWater) < 1e-8);
 });
 
 test("pausing freezes timer and crop growth; timeout produces a terminal outcome", () => {
@@ -44,6 +52,22 @@ test("pausing freezes timer and crop growth; timeout produces a terminal outcome
   };
   const lost = advanceSimulation(almostOutOfTime, 50);
   assert.equal(lost.phase, GAME_PHASE.LEVEL_LOST);
+});
+
+test("the untimed ridge level advances hazards without timing out", () => {
+  let state = transitionGameState(createInitialGameState(), { type: "START" });
+  for (let levelIndex = 0; levelIndex < 2; levelIndex += 1) {
+    state = { ...state, score: state.level.objective.targetScore };
+    state = transitionGameState(state, { type: "WIN" });
+    state = transitionGameState(state, { type: "ADVANCE" });
+  }
+
+  assert.equal(state.level.timer.enabled, false);
+  state = advanceSimulation(state, 50000);
+  assert.equal(state.phase, GAME_PHASE.PLAYING);
+  assert.equal(state.timer.elapsedMs, 50000);
+  assert.equal(state.timer.remainingMs, 0);
+  assert.ok(state.hazards.count > 0);
   assert.equal(lost.outcome.reason, "time");
 });
 

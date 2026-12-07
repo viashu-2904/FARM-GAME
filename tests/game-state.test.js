@@ -10,6 +10,7 @@ test("central transitions reject illegal phase changes and advance all campaign 
   let state = transitionGameState(menu, { type: "START" });
   for (let levelIndex = 0; levelIndex < 4; levelIndex += 1) {
     assert.equal(state.phase, GAME_PHASE.PLAYING);
+    state = { ...state, score: state.level.objective.targetScore };
     state = transitionGameState(state, { type: "WIN" });
     assert.equal(state.phase, GAME_PHASE.LEVEL_WON);
     state = transitionGameState(state, { type: "ADVANCE" });
@@ -29,7 +30,7 @@ test("restart clears run state and creates a fresh playing level", () => {
   assert.equal(restarted.levelIndex, state.levelIndex);
   assert.equal(restarted.score, 0);
   assert.equal(restarted.timer.elapsedMs, 0);
-  assert.equal(restarted.timer.remainingMs, restarted.level.durationMs);
+  assert.equal(restarted.timer.remainingMs, restarted.level.timer.durationMs);
   assert.equal(restarted.water.available, restarted.level.startingWater);
   assert.equal(restarted.seeds.available, restarted.level.startingSeeds);
   assert.equal(restarted.hazards.count, 0);
@@ -45,9 +46,59 @@ test("player actions are ignored while paused and after a level outcome", () => 
     paused,
   );
 
-  const won = transitionGameState(playing, { type: "WIN" });
+  const won = transitionGameState({
+    ...playing,
+    score: playing.level.objective.targetScore,
+  }, { type: "WIN" });
   assert.strictEqual(
     applyPlayerAction(won, { type: "PLANT", tileId: "tile-2-1" }),
     won,
   );
+});
+
+test("locked levels stay blocked; wins unlock replay and preserve each best score", () => {
+  const menu = createInitialGameState();
+  assert.strictEqual(
+    transitionGameState(menu, { type: "SELECT_LEVEL", levelIndex: 1 }),
+    menu,
+  );
+  const forgedWin = { ...menu, phase: GAME_PHASE.LEVEL_WON };
+  assert.strictEqual(
+    transitionGameState(forgedWin, { type: "ADVANCE" }),
+    forgedWin,
+  );
+
+  let state = transitionGameState(menu, { type: "START" });
+  assert.strictEqual(transitionGameState(state, { type: "WIN" }), state);
+  state = {
+    ...state,
+    score: state.level.objective.targetScore + 5,
+  };
+  state = transitionGameState(state, { type: "WIN" });
+  assert.equal(state.campaignProgress.unlockedLevelIndex, 1);
+  assert.equal(state.campaignProgress.bestScores["first-furrow"], 21);
+
+  const replay = transitionGameState(state, { type: "SELECT_LEVEL", levelIndex: 0 });
+  assert.equal(replay.phase, GAME_PHASE.MENU);
+  assert.equal(replay.levelIndex, 0);
+  assert.equal(replay.campaignProgress.bestScores["first-furrow"], 21);
+
+  const nextLevel = transitionGameState(replay, { type: "SELECT_LEVEL", levelIndex: 1 });
+  assert.equal(nextLevel.levelIndex, 1);
+  assert.equal(nextLevel.phase, GAME_PHASE.MENU);
+
+  const locked = transitionGameState(nextLevel, { type: "SELECT_LEVEL", levelIndex: 2 });
+  assert.strictEqual(locked, nextLevel);
+});
+
+test("losing records the best score without unlocking another level", () => {
+  const playing = transitionGameState(createInitialGameState(), { type: "START" });
+  const lost = transitionGameState({ ...playing, score: 12 }, {
+    type: "LOSE",
+    reason: "time",
+  });
+
+  assert.equal(lost.phase, GAME_PHASE.LEVEL_LOST);
+  assert.equal(lost.campaignProgress.unlockedLevelIndex, 0);
+  assert.equal(lost.campaignProgress.bestScores["first-furrow"], 12);
 });
