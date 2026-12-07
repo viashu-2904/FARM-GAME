@@ -94,14 +94,17 @@
         <section class="control-stack" aria-label="Farm controls">
           <div class="crop-palette" role="group" aria-label="Choose a crop">
             <button type="button" data-crop="turnip" aria-pressed="true">
+              <span class="key-hint" aria-hidden="true">5</span>
               <span class="crop-swatch" aria-hidden="true"></span>
               <span class="crop-copy"><span class="crop-name">Turnip</span><small class="crop-details"></small></span>
             </button>
             <button type="button" data-crop="bean" aria-pressed="false">
+              <span class="key-hint" aria-hidden="true">6</span>
               <span class="crop-swatch" aria-hidden="true"></span>
               <span class="crop-copy"><span class="crop-name">Bean</span><small class="crop-details"></small></span>
             </button>
             <button type="button" data-crop="melon" aria-pressed="false">
+              <span class="key-hint" aria-hidden="true">7</span>
               <span class="crop-swatch" aria-hidden="true"></span>
               <span class="crop-copy"><span class="crop-name">Melon</span><small class="crop-details"></small></span>
             </button>
@@ -174,12 +177,28 @@
             </section>
             <section>
               <h3>Controls</h3>
-              <p>Click or tap a tile to use the selected tool. Focus the board and use arrow keys plus Enter. Keys 1–4 select tools, P pauses, D toggles diagnostics, and Escape clears the crop selection.</p>
+              <p>Click or tap a tile to use the selected tool. Tab to the board, then use arrows to move and Enter to act. With the board focused, 1–4 select tools, 5–7 select crops, Space or P pauses/resumes, R opens restart confirmation, and D toggles diagnostics. Escape closes this guide or pauses a running season. Focused buttons keep their standard Enter/Space behavior.</p>
             </section>
             <section>
               <h3>Protect your crop</h3>
               <p>Crops can use stored moisture briefly, but drought eventually withers them. Adequate irrigation relieves drought stress. Harvested crops clear their plot; withered crops can be cleared without earning points.</p>
             </section>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="restart-dialog" class="help-dialog restart-dialog" aria-labelledby="restart-title">
+        <div class="help-content">
+          <header class="help-header">
+            <div>
+              <p class="eyebrow">RESTART LEVEL</p>
+              <h2 id="restart-title">Start this season over?</h2>
+            </div>
+          </header>
+          <p class="restart-message">Your score, crops, water, and remaining time will reset.</p>
+          <div class="restart-actions">
+            <button id="restart-cancel" type="button">Keep playing</button>
+            <button id="restart-confirm" type="button">Restart level</button>
           </div>
         </div>
       </dialog>

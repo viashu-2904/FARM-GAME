@@ -51,6 +51,9 @@ const elements = {
   help: document.querySelector("#help-control"),
   helpDialog: document.querySelector("#help-dialog"),
   helpClose: document.querySelector("#help-close"),
+  restartDialog: document.querySelector("#restart-dialog"),
+  restartCancel: document.querySelector("#restart-cancel"),
+  restartConfirm: document.querySelector("#restart-confirm"),
   debug: document.querySelector("#debug-control"),
   tools: [...document.querySelectorAll("[data-tool]")],
   irrigationPatterns: document.querySelector("#irrigation-pattern-controls"),
@@ -70,6 +73,7 @@ if (
     !button.querySelector(".crop-name")
     || !button.querySelector(".crop-details")
     || !button.querySelector(".crop-swatch")
+    || !button.querySelector(".key-hint")
   ))
 ) {
   throw new Error("Farm Tactician requires its Canvas and application controls.");
@@ -275,10 +279,54 @@ function handlePrimaryControl(event) {
   }
 }
 
-function handlePointerDown(event) {
-  if (event.button !== 0 || state.phase !== GAME_PHASE.PLAYING) {
+function togglePause() {
+  if (![GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase)) {
     return;
   }
+  const type = state.phase === GAME_PHASE.PLAYING ? "PAUSE" : "RESUME";
+  setGameState(transitionGameState(state, { type }));
+  if (soundEnabled) {
+    playSound(type === "PAUSE" ? "pause" : "resume");
+  }
+}
+
+function openRestartDialog() {
+  if (state.phase !== GAME_PHASE.MENU && !elements.restartDialog.open) {
+    elements.restartDialog.showModal();
+  }
+}
+
+function confirmRestart() {
+  if (!elements.restartDialog.open) {
+    return;
+  }
+  elements.restartDialog.close();
+  setGameState(transitionGameState(state, { type: "RESTART" }));
+  if (soundEnabled) {
+    playSound("confirm");
+  }
+}
+
+function closeDialogOnEscape(event) {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.close();
+  }
+}
+
+function handlePointerDown(event) {
+  if (
+    !event.isPrimary
+    || event.button !== 0
+    || state.phase !== GAME_PHASE.PLAYING
+  ) {
+    return;
+  }
+  if (event.pointerType === "touch") {
+    event.preventDefault();
+  }
+  canvas.focus({ preventScroll: true });
 
   const tileId = getTileAtPointer(
     canvas,
@@ -325,10 +373,16 @@ function handlePointerLeave() {
 }
 
 function handleCropSelection(cropId) {
-  if (
-    ![GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase)
-    || !isCropAvailable(cropId, state.level.id)
-  ) {
+  if (![GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase)) {
+    return;
+  }
+  if (!isCropAvailable(cropId, state.level.id)) {
+    if (state.phase === GAME_PHASE.PLAYING) {
+      setGameState(transitionGameState(state, {
+        type: "FEEDBACK",
+        message: `${CROP_DEFINITIONS[cropId]?.name || "That crop"} is not available in this level.`,
+      }));
+    }
     return;
   }
   selectedCropId = selectedCropId === cropId ? null : cropId;
@@ -418,11 +472,46 @@ function selectIrrigationPattern(pattern) {
 }
 
 function handleKeyDown(event) {
-  if (event.repeat) {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
   }
 
   const key = event.key.toLowerCase();
+  if (elements.helpDialog.open || elements.restartDialog.open) {
+    return;
+  }
+  const boardOrPageFocused = (
+    event.target === canvas
+    || event.target === document.body
+    || event.target === document.documentElement
+  );
+  if (key === "escape") {
+    if (state.phase === GAME_PHASE.PLAYING) {
+      togglePause();
+    }
+    return;
+  }
+  if (
+    (key === " " || key === "p")
+    && boardOrPageFocused
+    && [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase)
+  ) {
+    event.preventDefault();
+    togglePause();
+    return;
+  }
+  if (key === "r" && boardOrPageFocused && state.phase !== GAME_PHASE.MENU) {
+    event.preventDefault();
+    openRestartDialog();
+    return;
+  }
+  if (key === "d" && boardOrPageFocused) {
+    event.preventDefault();
+    debugOverlay = !debugOverlay;
+    refreshHud();
+    return;
+  }
+
   if (event.target === canvas && state.phase === GAME_PHASE.PLAYING) {
     const movement = {
       arrowup: { row: -1, column: 0 },
@@ -441,49 +530,34 @@ function handleKeyDown(event) {
       refreshHud();
       return;
     }
-    if (key === "enter" || key === " ") {
+    if (key === "enter") {
       event.preventDefault();
       performSelectedAction(`tile-${keyboardCursor.row}-${keyboardCursor.column}`);
       return;
     }
   }
 
-  if (key === "escape" && selectedCropId !== null) {
-    event.preventDefault();
-    selectedCropId = null;
-    refreshHud();
-    return;
-  }
-
-  if (key === "d") {
-    event.preventDefault();
-    debugOverlay = !debugOverlay;
-    refreshHud();
-    return;
-  }
-
-  if (key === "p" && [GAME_PHASE.PLAYING, GAME_PHASE.PAUSED].includes(state.phase)) {
-    event.preventDefault();
-    const type = state.phase === GAME_PHASE.PLAYING ? "PAUSE" : "RESUME";
-    setGameState(transitionGameState(state, {
-      type,
-    }));
-    if (soundEnabled) {
-      playSound(type === "PAUSE" ? "pause" : "resume");
-    }
-    return;
-  }
-
-  if (key === "r" && state.phase !== GAME_PHASE.MENU) {
-    event.preventDefault();
-    setGameState(transitionGameState(state, { type: "RESTART" }));
-    return;
-  }
-
-  const toolIndex = Number(key) - 1;
-  if (state.phase === GAME_PHASE.PLAYING && toolIndex >= 0 && toolIndex < elements.tools.length) {
+  const shortcutNumber = Number(key);
+  const toolIndex = shortcutNumber - 1;
+  if (
+    boardOrPageFocused
+    && state.phase === GAME_PHASE.PLAYING
+    && toolIndex >= 0
+    && toolIndex < elements.tools.length
+  ) {
     event.preventDefault();
     selectTool(elements.tools[toolIndex].dataset.tool);
+    return;
+  }
+  const cropIndex = shortcutNumber - 5;
+  if (
+    boardOrPageFocused
+    && [GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase)
+    && cropIndex >= 0
+    && cropIndex < elements.crops.length
+  ) {
+    event.preventDefault();
+    handleCropSelection(elements.crops[cropIndex].dataset.crop);
   }
 }
 
@@ -491,16 +565,20 @@ elements.primary.addEventListener("click", handlePrimaryControl, {
   signal: eventController.signal,
 });
 elements.pause.addEventListener("click", () => {
-  const type = state.phase === GAME_PHASE.PAUSED ? "RESUME" : "PAUSE";
-  setGameState(transitionGameState(state, { type }));
-  if (soundEnabled) {
-    playSound(type === "PAUSE" ? "pause" : "resume");
-  }
+  togglePause();
 }, { signal: eventController.signal });
 elements.restart.addEventListener("click", () => {
-  setGameState(transitionGameState(state, { type: "RESTART" }));
-  if (soundEnabled) {
-    playSound("confirm");
+  openRestartDialog();
+}, { signal: eventController.signal });
+elements.restartCancel.addEventListener("click", () => {
+  elements.restartDialog.close();
+}, { signal: eventController.signal });
+elements.restartConfirm.addEventListener("click", confirmRestart, {
+  signal: eventController.signal,
+});
+elements.restartDialog.addEventListener("click", (event) => {
+  if (event.target === elements.restartDialog) {
+    elements.restartDialog.close();
   }
 }, { signal: eventController.signal });
 elements.sound.addEventListener("click", async () => {
@@ -530,6 +608,12 @@ elements.helpDialog.addEventListener("click", (event) => {
     elements.helpDialog.close();
   }
 }, { signal: eventController.signal });
+elements.helpDialog.addEventListener("keydown", closeDialogOnEscape, {
+  signal: eventController.signal,
+});
+elements.restartDialog.addEventListener("keydown", closeDialogOnEscape, {
+  signal: eventController.signal,
+});
 elements.debug.addEventListener("click", () => {
   debugOverlay = !debugOverlay;
   refreshHud();

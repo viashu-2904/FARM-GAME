@@ -36,6 +36,7 @@ function createHudElements() {
       ".crop-name": { textContent: "" },
       ".crop-details": { textContent: "" },
       ".crop-swatch": { style: { setProperty() {} } },
+      ".key-hint": { textContent: "" },
     },
   ));
   return {
@@ -142,6 +143,8 @@ test("level, crop, score, timer, selection, and sound indicators follow game sta
   assert.equal(elements.timerValue.textContent, "00:42");
   assert.equal(elements.cropCount.textContent, "3 planted · 1 ripe");
   assert.equal(elements.selectedCrop.textContent, "Bean");
+  assert.equal(elements.crops[1].querySelector(".key-hint").textContent, "6");
+  assert.match(elements.crops[1].getAttribute("aria-label"), /Shortcut 6/);
   assert.equal(elements.selectedTool.textContent, "Harvest");
   assert.equal(elements.sound.textContent, "Sound on");
   assert.equal(elements.sound.getAttribute("aria-pressed"), "true");

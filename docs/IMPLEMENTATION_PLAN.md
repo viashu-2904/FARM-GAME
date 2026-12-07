@@ -50,6 +50,15 @@ pause/resume, restart, sound, and the field guide are wired to game actions.
 The sound toggle opts into short synthesized effects; the help dialog documents
 mouse, touch, keyboard, irrigation, and crop rules.
 
+Pointer input uses primary `pointerdown` events, with touch's default follow-up
+behavior prevented; it does not register parallel click/touch handlers. With
+the board or page focused, **1–4** select tools, **5–7** select crops,
+**Space/P** pause or resume, **R** opens restart confirmation, and **D** toggles
+diagnostics. On the focused board, arrows move the tile cursor and **Enter**
+acts. **Escape** closes an open dialog or pauses a running season.
+Focused buttons retain normal browser Enter/Space activation. Restart cancel
+and Escape preserve the current season; only confirmation resets it.
+
 The board data supports soil, fertile soil, dry ground, water sources,
 irrigation channels, boundaries, and obstacles. Crop and channel placement use
 shared occupancy checks. Channels connect only through orthogonal channel/source
@@ -70,9 +79,9 @@ tool awards its defined score and clears the tile. The Harvest tool clears a
 withered crop without a yield. Hovering a crop shows its lifecycle and water
 status in the instruction region. The starting seed stock limits planting,
 and locked crops are disabled until their first available level. Mouse/touch
-selects and plants crops; keyboard users can select palette buttons, focus the
-board, move with arrows, and plant with **Enter**. **Escape** clears the
-selected crop.
+selects and plants crops; keyboard users can navigate buttons with Tab/arrow
+keys, focus the board, move with arrows, and act with **Enter**. Pressing the
+selected crop's shortcut again deselects it.
 
 Each level has a finite water budget and capacity. Placing an irrigation
 channel spends its displayed setup cost once; each connected channel then uses
@@ -155,6 +164,7 @@ campaign pair.
 - [x] Add finite water accounting for channel setup/upkeep, crop growth, and hazards; show costs and available/capacity water.
 - [x] Add single-tile and shortest connected-route irrigation patterns, full path previews, and explicit no-refund channel removal.
 - [x] Add crop lifecycle states, drought failure, mature harvesting, withered-crop clearing, and visible water-status feedback.
+- [x] Add primary pointer/touch handling, board keyboard controls, documented shortcuts, and restart confirmation.
 - [x] Define module responsibilities and a four-level brief mapping.
 - [x] Record assumptions and the 25-phase sequence.
 - [ ] Confirm and incorporate the original Level 1 and Level 2 briefs.

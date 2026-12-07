@@ -131,11 +131,17 @@ export function updateHud(
     || "Hover a tile to preview the pattern and water cost.";
 
   const cropSelectionEnabled = [GAME_PHASE.MENU, GAME_PHASE.PLAYING].includes(state.phase);
-  for (const button of elements.crops) {
+  for (const [index, button] of elements.crops.entries()) {
     const definition = getCropDefinition(button.dataset.crop);
     if (definition === null) {
       throw new Error(`Unknown crop palette entry: ${button.dataset.crop}`);
     }
+    const shortcut = index + 5;
+    const shortcutHint = button.querySelector(".key-hint");
+    if (shortcutHint === null) {
+      throw new Error(`Crop palette button ${definition.id} is missing its shortcut hint.`);
+    }
+    shortcutHint.textContent = String(shortcut);
 
     const available = isCropAvailable(definition.id, state.level.id);
     const unlockLevel = CAMPAIGN_LEVELS.find((level) => definition.availableLevels.includes(level.id));
@@ -148,7 +154,10 @@ export function updateHud(
     const accessibleDetails = available
       ? `Costs ${definition.seedCost} ${seedLabel}, uses ${definition.waterPerGrowthCycle.toFixed(1)} water per growth cycle, grows in ${definition.growthDurationMs / 1000} seconds, and yields ${definition.scoreValue} points`
       : details;
-    button.setAttribute("aria-label", `${definition.name}. ${accessibleDetails}.`);
+    button.setAttribute(
+      "aria-label",
+      `${definition.name}. Shortcut ${shortcut}. ${accessibleDetails}.`,
+    );
     button.title = button.getAttribute("aria-label");
     button.querySelector(".crop-name").textContent = definition.name;
     button.querySelector(".crop-details").textContent = details;
